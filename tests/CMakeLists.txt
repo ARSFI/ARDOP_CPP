@@ -1,6 +1,7 @@
 add_executable(ardop_tests
     frame_encoder_tests.cpp
     main.cpp
+    modulator_tests.cpp
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)

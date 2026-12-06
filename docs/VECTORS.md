@@ -63,7 +63,9 @@ The `ardopcf` captures (2026-11-11) have only `frameName`, `frameType`,
 - Encoded waveforms: **bit-exact** (`samplesSha256`). SwiftARDOP's
   encoder already matches all 36 `ardop_win` data frames sample for sample.
   (RS variants are modulated from a corrupted `encodedHex`, so only the
-  `data` kind is compared against an encoder.)
+  `data` kind is compared against an encoder.) The C++ `Modulator`
+  reproduces all 137 WAVs from their `encodedHex`, RS variants and control
+  frames included (`tests/modulator_tests.cpp`).
   The Windows x86/.NET 3.5 run (the shipped runtime) and the .NET 10 run
   produce identical files (checked 2026-12-06), so either can regenerate
   the corpus. If they ever differ, the .NET 3.5 x86 output is the reference.

@@ -38,7 +38,7 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 | ARDOP_Win file | Lines | C++ module | Milestone | Status | Swift reference |
 |---|---:|---|---|---|---|
 | `DemodulateDecode12K.vb` | 3710 | core | M2 | Not started | Goertzel, ReceiveFrontEnd, FSK/PSK demodulators, LeaderAcquisition, FrameReceiver, FrameDecoder, ControlFrames |
-| `EncodeModulate.vb` | 1777 | core | M2 | Byte encoders done (`frame_encoder.*`); modulators not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
+| `EncodeModulate.vb` | 1777 | core | M2 | Byte encoders (`frame_encoder.*`) and modulators/transmit filters (`modulator.*`) done, bit-exact on all 137 vectors; `Mod4FSKFrameID` and CW ID not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
 | `FrameInfo.vb` | 497 | core | M2 | Done (`frame_info.*`) | FrameCatalog |
 | `ReedSoloman8.vb` | 903 | core | M2 | Encoder done (`reed_solomon.*`); decoder not started | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
 | `FFT.vb` | 406 | core | M2 | Replace | pocketfft behind an interface; only magnitudes are used (busy detector) |
@@ -151,6 +151,8 @@ where they still differ, all on inputs a working TNC never produces.
 | Callsign and grid strings | .NET UTF-16 strings, `Asc()` in the system code page. | ASCII; `compress*` reject bytes >= 0x80. |
 | `ReedSoloman8.RSEncode` | Keeps `data()` between calls and relies on `MaxCorrections` re-zeroing it. | Stateless (leading zeros every call). Identical for every encoder, because each one sets `MaxCorrections` first. |
 | `strFilename` / `strLastWavStream` | Encoders also build a display name. | Not in core; the GUI builds its own labels. |
+| Modulators (`Mod4FSKData`, `Mod4FSK600BdData`, `ModPSK`, `ModQAM`) | Read the frame type and leader/trailer lengths from globals (`MCB`), write `intSamples` and queue playback; an unsupported baud or carrier count throws or indexes past a template. | `Modulator` returns the filtered samples for the bytes and an explicit `ModulationTiming`; unsupported frames give `std::nullopt`. The samples are identical: modulating every vector's `encodedHex` reproduces its WAV exactly, including ModPSK/ModQAM's one spare zero sample before the trailer. |
+| `Mod4FSKFrameID`, CW ID | Present. | `Mod4FSKFrameID` is unused by the protocol and not ported; CW ID comes with the protocol layer. |
 
 ## Upstream quirks kept as-is
 

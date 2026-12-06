@@ -7,6 +7,7 @@ add_library(ardop_core
     crc.cpp
     frame_encoder.cpp
     frame_info.cpp
+    modulator.cpp
     reed_solomon.cpp
     version.cpp)
 add_library(ardop::core ALIAS ardop_core)
