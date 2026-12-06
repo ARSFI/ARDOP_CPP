@@ -7,6 +7,8 @@
 '   decode <file.wav>...                run WAVs (from any implementation)
 '                                       through ARDOP_Win's receiver and
 '                                       print one JSON result per file
+'   encode-table <out.json>             ARDOP_Win's byte encoders on edge
+'                                       cases (EncodeTable.vb)
 '
 ' Frames are encoded exactly as ARDOPprotocol.GetNextFECFrame does for
 ' repeated FEC frames (EncodeFSKData / EncodePSK_QAM, then Mod4FSKData,
@@ -72,6 +74,9 @@ Module Program
                             {"hostData", result.HostData}}))
                     Next
                     Return 0
+                Case "encode-table"
+                    If args.Length < 2 Then Return Usage()
+                    Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
                 Case Else
                     Return Usage()
             End Select
@@ -84,6 +89,7 @@ Module Program
     Private Function Usage() As Integer
         Console.Error.WriteLine("usage: ardopwin-harness generate <outdir> [--leader-ms N]")
         Console.Error.WriteLine("       ardopwin-harness decode <file.wav>...")
+        Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
         Return 2
     End Function
 

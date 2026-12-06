@@ -1,8 +1,13 @@
 # ardop_core - DSP and framing (upstream: DemodulateDecode12K.vb,
 # EncodeModulate.vb, FrameInfo.vb, ReedSoloman8.vb, FFT.vb, Globals.vb).
-# Pure and deterministic: no I/O, no threads, no allocation after init.
+# Pure and deterministic: no I/O, no threads, no allocation in per-sample paths.
 
 add_library(ardop_core
+    callsign.cpp
+    crc.cpp
+    frame_encoder.cpp
+    frame_info.cpp
+    reed_solomon.cpp
     version.cpp)
 add_library(ardop::core ALIAS ardop_core)
 

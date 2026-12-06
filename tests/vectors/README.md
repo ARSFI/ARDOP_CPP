@@ -45,6 +45,16 @@ Cross-checks on 2026-12-06:
   matching SwiftARDOP's note that upstream's 600-baud timing puts ardopcf's
   long 600-baud frames at the RS limit.
 
+## `ardop_win_encoder/` (recorded 2026-12-06)
+
+`encoder_cases.json`: 1726 byte-level encoder cases from the same unmodified
+sources (`ardopwin-harness encode-table`; see docs/VECTORS.md). Covers
+partial payloads, quality and timing ranges, callsign/SSID and grid forms,
+and the inputs where upstream returns Nothing or throws. The `net35` x86
+harness on Windows produces the same table, exception types included.
+
+## Windows confirmation
+
 Confirmed on Windows on 2026-12-06 under the runtime 1.0.2.9 shipped on:
 the `net35` x86 harness on .NET Framework CLR 2.0.50727.9179 (Windows 10
 22H2, WOW64) regenerated all 137 vectors **bit-identically** (WAVs and every

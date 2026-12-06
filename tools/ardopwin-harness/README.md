@@ -32,7 +32,12 @@ Requires the .NET SDK (10 or later).
 dotnet build -c Release
 dotnet bin/Release/net10.0/ardopwin-harness.dll generate ../../tests/vectors/ardop_win
 dotnet bin/Release/net10.0/ardopwin-harness.dll decode some.wav other.wav   # any implementation's WAVs
+dotnet bin/Release/net10.0/ardopwin-harness.dll encode-table ../../tests/vectors/ardop_win_encoder/encoder_cases.json
 ```
+
+`encode-table` writes the byte encoders' results on edge cases, with no
+audio ([format](../../docs/VECTORS.md)). Failures are recorded as `Nothing`
+or the exception type.
 
 `generate` encodes every classic frame the way ARDOPprotocol does:
 - data frames as `GetNextFECFrame` encodes repeated frames;

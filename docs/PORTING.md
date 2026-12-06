@@ -38,11 +38,11 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 | ARDOP_Win file | Lines | C++ module | Milestone | Status | Swift reference |
 |---|---:|---|---|---|---|
 | `DemodulateDecode12K.vb` | 3710 | core | M2 | Not started | Goertzel, ReceiveFrontEnd, FSK/PSK demodulators, LeaderAcquisition, FrameReceiver, FrameDecoder, ControlFrames |
-| `EncodeModulate.vb` | 1777 | core | M2 | Not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
-| `FrameInfo.vb` | 497 | core | M2 | Not started | FrameCatalog |
-| `ReedSoloman8.vb` | 903 | core | M2 | Not started | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
+| `EncodeModulate.vb` | 1777 | core | M2 | Byte encoders done (`frame_encoder.*`); modulators not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
+| `FrameInfo.vb` | 497 | core | M2 | Done (`frame_info.*`) | FrameCatalog |
+| `ReedSoloman8.vb` | 903 | core | M2 | Encoder done (`reed_solomon.*`); decoder not started | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
 | `FFT.vb` | 406 | core | M2 | Replace | pocketfft behind an interface; only magnitudes are used (busy detector) |
-| `Globals.vb` | 856 | core / protocol | M2 | Partly done (`vb.hpp`: VB numeric semantics) | CRC16, CRC8, Callsign |
+| `Globals.vb` | 856 | core / protocol | M2 | Partly done: `vb.hpp` (VB numeric semantics), `crc.*` (CRC16), `callsign.*` (callsign/grid packing, syntax check) | CRC16, CRC8, Callsign |
 | `ARDOPprotocol.vb` | 2368 | protocol | M3 | Not started | ARQEngine (incl. the Main.vb MainPoll/SendFrame parts) |
 | `BusyDetector.vb` | 180 | protocol | M3 | Not started | BusyDetector |
 | `Main.vb` (status/monitor, capture handler, MainPoll) | 2411 | protocol / apps | M3, M5 | Not started | Monitor, ARDOPModem |
@@ -136,13 +136,33 @@ bytes, frame selection, timing or host-visible behaviour.
 | `ARDOPAudioPort` | The modem runs on any audio port; `ARDOPModemAudio` (CoreAudio) is the production one and `ARDOPLoopbackChannel` joins modems in memory in real time (tests, host-app simulation).  `CODEC TRUE` restarts an injected port rather than opening devices. | Upstream is bound to DirectSound/WASAPI; no on-air or host-protocol change. |
 | Monitor feed | One `transmittedFrame` label covers an ID frame and its CW (upstream relabels to "FSK CWID:  DE …" while the CW plays); the PingAck transmit label shows quality decoded back from the packed byte (steps of 10); the waterfall's busy colour uses the busy detector's state rather than running `BusyDetect3` a second time as `UpdateWaterfall` does. | Display only; nothing on the air or to the host changes. |
 
+## C++ port: where it cannot mirror upstream exactly
+
+The byte encoders (M2, 2026-12-06) match ARDOP_Win byte for byte on the 65
+clean frame vectors and on 1726 edge cases from `ardopwin-harness
+encode-table` (`tests/vectors/ardop_win_encoder`). These are the places
+where they still differ, all on inputs a working TNC never produces.
+
+| Where | Upstream | C++ |
+|---|---|---|
+| All encoders | Throw (`OverflowException`, `ArgumentOutOfRangeException`, `IndexOutOfRangeException`, `NullReferenceException`) or return `Nothing` on bad input. | Return `std::nullopt` in both cases. The encode table records which upstream did. |
+| `EncodeConACKwTiming` | `CByte(Round(ms / 10))` runs before the range check, so a leader length below -5 ms throws. | Any length outside 0–2550 ms sends timing 0, which is what the range check intends. |
+| `CheckValidCallsignSyntax`, `CompressCallsign` | `IsNumeric`/`CInt` on the SSID also accept `&H` hex, exponents, thousands separators and currency symbols. | Sign, digits and a decimal point only. |
+| Callsign and grid strings | .NET UTF-16 strings, `Asc()` in the system code page. | ASCII; `compress*` reject bytes >= 0x80. |
+| `ReedSoloman8.RSEncode` | Keeps `data()` between calls and relies on `MaxCorrections` re-zeroing it. | Stateless (leading zeros every call). Identical for every encoder, because each one sets `MaxCorrections` first. |
+| `strFilename` / `strLastWavStream` | Encoders also build a display name. | Not in core; the GUI builds its own labels. |
+
 ## Upstream quirks kept as-is
 
 | Where | Quirk | Decision |
 |---|---|---|
 | `DemodDecode4FSKData` | Memory-ARQ tone averaging resets on every call unless the executable runs from a path containing "debug", and its pass flags are a local, so production ARDOP_Win keeps no 4FSK memory between repeats.  `Decode4FSK600bdData` has the opposite test and does keep passed blocks. | Mirrored: no memory for 50/100 baud, block accumulation for 600 baud.  Re-check if a release changes it; ardopcf does average. |
 | `DemodDecode4FSKConReq` | `Select Case bytFrameType ... Case 31` compares against decimal 31–34, so `intBW` is never set.  Callers derive bandwidth from the frame type instead. | Bandwidth taken from the frame type (`ARDOPConnectBandwidth(frameType:)`). |
-| `CheckValidCallsignSyntax` | Single-letter SSIDs omit `G`. | Mirrored. |
+| `CheckValidCallsignSyntax` | Single-letter SSIDs omit `G`; with an SSID only the length of the part before the dash is checked, not its characters. | Mirrored. |
+| `EncodeARQConRequest`, `EncodePing` | Only one of the two callsigns has to be valid (`Or`); for `CQ` the caller must be. Bandwidth `200M`/`500M` match case-insensitively, the others case-sensitively, all as prefixes (`200MAX` is 200M). | Mirrored (encode table). |
+| `EncodeFSKData` | Payload beyond the frame's capacity is silently dropped (`EncodePSK_QAM` returns Nothing instead). | Mirrored. |
+| `EncodeDATANAK` / `EncodeDATAACK` | The 5-bit quality is not limited: above Q = 101 a NAK becomes a different frame type and an ACK overflows. | Mirrored (the ACK returns `std::nullopt`). Quality never exceeds 100. |
+| `Encode4FSKIDFrame` | A `Nothing` grid square makes it return `Nothing` (the display name calls `Trim` on it); `""` sends eight spaces. | The C++ grid parameter is a plain string. |
 | `DecodePSKData` / `Decode16QAMData` | Unlike `DemodDecode4FSKData`, these reset only when the frame type changes or when running from a "debug" path, so production ARDOP_Win does keep per-carrier memory ARQ (passed carriers plus phase/magnitude averaging) for PSK and 16QAM.  All decoders share one `bytLastDataFrameType`. | Mirrored in `ARDOPDataFrameMemory`. |
 | `ModPSK` / `ModQAM` | The sample buffer is dimensioned one sample longer than it is filled, so every PSK/QAM frame ends with one zero sample before the trailer. | Mirrored; it is on the air. |
 | `DemodDecode4FSKPing` / `PingACK` | Decoded only in DISC (and LISTEN on for Ping); `PENDING` sent to the host on ConReq/Ping frame type. | Gating belongs to the ARQ layer; the receiver reports every decode. |

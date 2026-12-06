@@ -33,6 +33,23 @@ tests/vectors/<source>/<FRAME_NAME>.json   sidecar
 | `expected` | object | What ARDOP_Win's own receiver reported: `decodeOK`, `statusText` (the window's "Rcv frame" label), `quality` (the figure `Update4FSKConstellation`/`UpdatePhaseConstellation` posts), `lastRcvdFrameQuality`, `hostData` (hex of what reached the host, e.g. `464543…` = "FEC" + payload) |
 | `notes` | string | Free text |
 
+## Encoder table (`tests/vectors/ardop_win_encoder/encoder_cases.json`)
+
+`ardopwin-harness encode-table` runs ARDOP_Win's byte encoders, with no
+audio, on edge cases the frame vectors don't cover:
+- data frames with partial, full and oversized payloads, and other session IDs;
+- all 256 `Encode4FSKControl` codes;
+- DataACK/DataNAK at Q -5..105;
+- ConAck timings;
+- PingAck S:N and quality;
+- ConReq/Ping callsign pairs and bandwidth strings;
+- ID frames with every grid length;
+- callsign and grid packing round trips.
+
+Each row holds the inputs and either `encodedHex` (or `compressedHex` /
+`decompressed`), or null with `error` set to `Nothing` or the exception
+type. Ports must produce the same bytes, and fail where upstream fails.
+
 The `ardopcf` captures (2026-11-11) have only `frameName`, `frameType`,
 `sessionIdentifier`, `payloadHex`, `payloadLength`, `sampleRate`, `source`,
 `recorded` and `notes`.
