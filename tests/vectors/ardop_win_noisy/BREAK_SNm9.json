@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "frameName": "BREAK",
+  "frameType": 35,
+  "kind": "noisy",
+  "cleanVector": "ardop_win/BREAK",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "23DC",
+  "sampleRate": 12000,
+  "sampleCount": 9496,
+  "samplesSha256": "6be09d9ebc28201b5d0a021d46f99eee141e895af29b6c17cb6d46c6e9796f5b",
+  "leaderMs": 240,
+  "channel": {
+    "model": "ARDOP_Win Channel.AddPinkNoiseToFloat (Test form AddNoise)",
+    "snDb": -9,
+    "rndSeed": 19091,
+    "noiseLeaderSamples": 4096,
+    "level": "fail",
+    "thresholdPassDb": -8,
+    "thresholdFailDb": -9
+  },
+  "parameters": {},
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness generate-noisy on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "frames": 0,
+    "statusText": "",
+    "quality": -1,
+    "lastRcvdFrameQuality": 0,
+    "hostData": []
+  },
+  "notes": "The clean ardop_win frame with upstream's pink noise: Rnd(-rndSeed), then AddPinkNoiseToFloat(samples, snDb, 0) (S:N is power in 0-3 kHz relative to the whole frame's RMS; 4096 samples of noise alone come first), then CInt to Int32. Decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode); expected.decodeOK means the frame was accepted with the clean frame's status text and, for data frames, the right payload."
+}

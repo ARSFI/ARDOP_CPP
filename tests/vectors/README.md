@@ -45,6 +45,33 @@ Cross-checks on 2026-12-06:
   matching SwiftARDOP's note that upstream's 600-baud timing puts ardopcf's
   long 600-baud frames at the RS limit.
 
+## `ardop_win_noisy/` (authoritative, recorded 2026-12-06)
+
+80 copies of `ardop_win` frames with ARDOP_Win's own pink noise, made by
+`ardopwin-harness generate-noisy` from the unmodified `Channel.vb`
+(`Rnd(-seed)`, then `AddPinkNoiseToFloat`, then CInt, as the Test form's
+AddNoise does), 7.5 MB. Frames: the 18 even data frames, BREAK,
+DataACK_Q80, ConReq500M and IDFrame. Each was decoded at every whole S:N
+from +25 to −20 dB; the files are the threshold (`pass`), the step below it
+(`fail`), 6 dB above it (`margin`) and every isolated failure above it
+(`anomaly`), or for 4FSK.2000.600S, which never decodes five steps in a
+row, a sweep from +25 to 0 dB. `thresholds.json` has the whole scan.
+The .NET 3.5 x86 harness on Windows makes the same 80 WAVs and sidecars,
+and `ardop::channel::addUpstreamNoise` regenerates every WAV bit-exactly.
+
+## `ardop_win_channel/` (recorded 2026-12-06)
+
+80 copies of 8 `ardop_win` frames (4FSK.200.50S, 4FSK.500.100,
+4FSK.2000.600, 4PSK.200.100, 4PSK.1000.100, 8PSK.500.100, 16QAM.2000.100,
+ConReq500M) under 10 conditions: ±50 and +90 Hz offset, ±100 ppm clock
+error, Watterson good/moderate/poor/flutter fading and a combination, the
+faded ones at the frame's noisy `margin` S:N. Made by
+`tools/vectors/make_channel_vectors.py` with the C++ simulator
+(`tools/channel`, a port of SwiftARDOP's ARDOPChannel; upstream has no
+fading or offset simulation), 7.9 MB. `expected` is ARDOP_Win's receiver
+(`ardopwin-harness decode`): it decodes 50 of the 80 (every offset and
+clock case; fading at +6 dB over threshold fails often).
+
 ## `ardop_win_encoder/` (recorded 2026-12-06)
 
 `encoder_cases.json`: 1726 byte-level encoder cases from the same unmodified

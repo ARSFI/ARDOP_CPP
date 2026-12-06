@@ -47,7 +47,7 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 | `BusyDetector.vb` | 180 | protocol | M3 | Not started | BusyDetector |
 | `Main.vb` (status/monitor, capture handler, MainPoll) | 2411 | protocol / apps | M3, M5 | Not started | Monitor, ARDOPModem |
 | `HostInterfaceNoIPWorks.vb` | 1430 | host | M4 | Not started | ARDOPHostInterface (behaviour); TCP is new here. Spec: `ARDOP_Win/Documentation/ARDOP TNC Interface Specification.pdf` |
-| `Channel.vb` | 162 | tools/tests | M2 | Not started | ARDOPChannel (with Watterson fading, offset, clock error) |
+| `Channel.vb` | 162 | tools/tests | M2 | Done (`tools/channel`, test-only): reproduces upstream's noise bit-exactly with VB `Rnd`; fading, offset and clock error ported from SwiftARDOP | ARDOPChannel (with Watterson fading, offset, clock error) |
 | `WaveTools.vb` | 330 | tools/tests | M1 | Partly done (`tests/support/wav.hpp` reads vectors; `tools/ardopwin-harness` writes them) | – |
 | `Main.vb` DirectSound, `PortAudioVB.vb`, `CMedia.vb` | – | audio | M4 | Replace | ARDOPAudio (drive-level law: attenuation = 50 − 0.5·level dB) |
 | `Radio.vb` | 2608 | – | – | Out of scope for 1.0 (PTT only; open decision) | – |
@@ -76,6 +76,15 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
   property to keep, not to fix: the C++ port must reproduce the same
   accept/reject outcome on the `ardop_win` RS vectors. It also explains
   ARDOP_Win failing ardopcf's `4FSK.2000.600.E` capture.
+- **ARDOP_Win's receiver is not monotonic in S:N.** With upstream's own
+  pink noise (`ardop_win_noisy`, one seed per 1 dB step), isolated steps
+  fail well above a frame's threshold: 16QAM.200.100 is not even detected
+  at +25 dB but decodes from +2 dB; 4FSK.2000.600 fails at +9, +11, +16,
+  +21 and +25 dB above a +4 dB threshold, and 4FSK.2000.600S never decodes
+  five steps in a row. The thresholds otherwise match SwiftARDOP's
+  measurements below (4FSK.200.50S −8, 4PSK.200 −3, 16QAM.200 +2 dB).
+  Those failures are part of the expected behaviour the C++ receiver must
+  reproduce.
 - **No classic frame leaves 16-bit PCM.** All 137 harness frames (240 ms
   leader) stay within Int16, so 1.0.2.9's low-16-bit packing in
   `CreateWaveStream` never wraps.

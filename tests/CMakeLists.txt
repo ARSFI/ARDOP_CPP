@@ -1,11 +1,12 @@
 add_executable(ardop_tests
+    channel_tests.cpp
     frame_encoder_tests.cpp
     main.cpp
     modulator_tests.cpp
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)
-target_link_libraries(ardop_tests PRIVATE ardop::core ardop::audio ardop::options doctest::doctest)
+target_link_libraries(ardop_tests PRIVATE ardop::core ardop::channel ardop::audio ardop::options doctest::doctest)
 target_compile_definitions(ardop_tests PRIVATE
     ARDOP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vectors"
     # Include the real standard headers instead of doctest's forward

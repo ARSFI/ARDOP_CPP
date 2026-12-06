@@ -7,6 +7,9 @@
 '   decode <file.wav>...                run WAVs (from any implementation)
 '                                       through ARDOP_Win's receiver and
 '                                       print one JSON result per file
+'   generate-noisy <outdir>             frames with upstream's pink noise
+'                                       around each decode threshold
+'                                       (Noisy.vb)
 '   encode-table <out.json>             ARDOP_Win's byte encoders on edge
 '                                       cases (EncodeTable.vb)
 '
@@ -21,10 +24,10 @@ Imports System.Security.Cryptography
 Imports System.Text
 
 Module Program
-    Private Const SampleRate As Integer = 12000
-    Private Const UnconnectedSessionID As Byte = &HFF
+    Friend Const SampleRate As Integer = 12000
+    Friend Const UnconnectedSessionID As Byte = &HFF
 
-    Private Class FrameCase
+    Friend Class FrameCase
         Public Name As String
         Public FrameType As Byte
         Public Kind As String
@@ -35,7 +38,7 @@ Module Program
         Public Note As String = ""         ' appended to the sidecar notes
     End Class
 
-    Private Class DecodeResult
+    Friend Class DecodeResult
         Public FrameName As String = ""
         Public DecodeOK As Boolean
         Public StatusText As String = ""
@@ -67,13 +70,18 @@ Module Program
                         Console.WriteLine(Json.Serialize(New Dictionary(Of String, Object) From {
                             {"file", Path.GetFileName(args(i))},
                             {"decoded", result.Frames > 0},
+                            {"frames", result.Frames},
                             {"frameName", result.FrameName},
                             {"decodeOK", result.DecodeOK},
                             {"quality", result.Quality},
+                            {"lastRcvdFrameQuality", result.LastRcvdFrameQuality},
                             {"statusText", result.StatusText},
                             {"hostData", result.HostData}}))
                     Next
                     Return 0
+                Case "generate-noisy"
+                    If args.Length < 2 Then Return Usage()
+                    Return Noisy.GenerateNoisy(args(1), 240)
                 Case "encode-table"
                     If args.Length < 2 Then Return Usage()
                     Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
@@ -89,6 +97,7 @@ Module Program
     Private Function Usage() As Integer
         Console.Error.WriteLine("usage: ardopwin-harness generate <outdir> [--leader-ms N]")
         Console.Error.WriteLine("       ardopwin-harness decode <file.wav>...")
+        Console.Error.WriteLine("       ardopwin-harness generate-noisy <outdir>")
         Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
         Return 2
     End Function
@@ -122,7 +131,7 @@ Module Program
         stcConnection.bytSessionID = UnconnectedSessionID
     End Sub
 
-    Private Function NewTnc(leaderMs As Integer) As ARDOP_Win1.Main
+    Friend Function NewTnc(leaderMs As Integer) As ARDOP_Win1.Main
         ApplyDefaults(leaderMs)
         queTNCStatus.Clear()
         Dim tnc As New ARDOP_Win1.Main()
@@ -145,7 +154,7 @@ Module Program
         Return bytes
     End Function
 
-    Private Function BuildCases(tnc As ARDOP_Win1.Main, leaderMs As Integer) As List(Of FrameCase)
+    Friend Function BuildCases(tnc As ARDOP_Win1.Main, leaderMs As Integer) As List(Of FrameCase)
         Dim cases As New List(Of FrameCase)
         Dim info As New FrameInfo()
         Dim name As String = ""
@@ -291,7 +300,7 @@ Module Program
     ' Feeds samples through ARDOPprotocol.ProcessNewSamples in 1024-sample
     ' capture blocks (as Main.vb's capture handler does), surrounded by
     ' silence, on a fresh TNC in DISC/FEC.
-    Private Function DecodeSamples(samples As Int32(), Optional leaderMs As Integer = 240) As DecodeResult
+    Friend Function DecodeSamples(samples As Int32(), Optional leaderMs As Integer = 240) As DecodeResult
         Dim tnc = NewTnc(leaderMs)
         Dim padded As New List(Of Int32)
         padded.AddRange(New Int32(SampleRate \ 2 - 1) {})
@@ -401,12 +410,12 @@ Module Program
         Return If(failures = 0, 0, 1)
     End Function
 
-    Private Function UpstreamCommit() As String
+    Friend Function UpstreamCommit() As String
         Dim p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "UPSTREAM_COMMIT")
         Return If(File.Exists(p), File.ReadAllText(p).Trim(), "unknown")
     End Function
 
-    Private Function RuntimeDescription() As String
+    Friend Function RuntimeDescription() As String
 #If NETFRAMEWORK Then
         Return ".NET Framework CLR " & Environment.Version.ToString() & " " & If(IntPtr.Size = 4, "x86", "x64") & " on " & Environment.OSVersion.ToString()
 #Else
@@ -416,7 +425,7 @@ Module Program
 #End If
     End Function
 
-    Private Function SamplesHash(samples As Int32()) As String
+    Friend Function SamplesHash(samples As Int32()) As String
         Dim bytes(samples.Length * 2 - 1) As Byte
         For i As Integer = 0 To samples.Length - 1
             Dim s As Short = CShort(Math.Max(-32768, Math.Min(32767, samples(i))))
@@ -428,7 +437,7 @@ Module Program
         End Using
     End Function
 
-    Private Function Hex(bytes As Byte()) As String
+    Friend Function Hex(bytes As Byte()) As String
         Dim sb As New StringBuilder(bytes.Length * 2)
         For Each b In bytes
             sb.Append(b.ToString("X2"))
@@ -438,7 +447,7 @@ Module Program
 
     ' ---- WAV --------------------------------------------------------------
 
-    Private Sub WriteWav(path As String, samples As Int32())
+    Friend Sub WriteWav(path As String, samples As Int32())
         Using fs As New FileStream(path, FileMode.Create), w As New BinaryWriter(fs)
             Dim dataBytes = samples.Length * 2
             w.Write(Encoding.ASCII.GetBytes("RIFF")) : w.Write(36 + dataBytes) : w.Write(Encoding.ASCII.GetBytes("WAVE"))

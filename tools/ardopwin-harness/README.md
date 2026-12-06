@@ -31,6 +31,7 @@ Requires the .NET SDK (10 or later).
 ./extract-upstream.sh                       # ARDOP_REPO / ARDOP_COMMIT override the defaults
 dotnet build -c Release
 dotnet bin/Release/net10.0/ardopwin-harness.dll generate ../../tests/vectors/ardop_win
+dotnet bin/Release/net10.0/ardopwin-harness.dll generate-noisy ../../tests/vectors/ardop_win_noisy
 dotnet bin/Release/net10.0/ardopwin-harness.dll decode some.wav other.wav   # any implementation's WAVs
 dotnet bin/Release/net10.0/ardopwin-harness.dll encode-table ../../tests/vectors/ardop_win_encoder/encoder_cases.json
 ```
@@ -54,6 +55,18 @@ decodes each WAV back through ARDOP_Win's own receiver
 expected result. It exits non-zero if any frame fails to decode, decodes
 to the wrong payload, or exceeds 16-bit PCM; frames past the RS limit only
 have to avoid handing wrong data to the host. The output is deterministic.
+
+`generate-noisy` (Harness/Noisy.vb) adds upstream's pink noise
+(`Channel.AddPinkNoiseToFloat`, as the Test form's AddNoise applies it,
+with VB `Rnd` reseeded by `Rnd(-seed)` per run) to the even data frames
+and four control frames, decodes each at every whole S:N from +25 to
+-20 dB, and writes vectors around the threshold plus any isolated failures
+above it, with `thresholds.json` (see tests/vectors/README.md).
+
+`decode` prints, per file, whether a frame was detected, the frame count,
+name, accept/reject, quality, `lastRcvdFrameQuality`, status text and host
+data. `tools/vectors/make_channel_vectors.py` uses it to record the
+expected results of the `ardop_win_channel` vectors.
 
 `ARDOP_HARNESS_LOG=1` echoes upstream's debug and exception log to stderr.
 

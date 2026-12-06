@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "frameName": "8PSK.200.100.E",
+  "frameType": 68,
+  "kind": "noisy",
+  "cleanVector": "ardop_win/8PSK_200_100_E",
+  "sessionIdentifier": 255,
+  "payloadHex": "254D493AB6A1F6AF4514907BB3FBA0B62F4A16C5E0044D156B3A38F20FFF0E5CAC916B16036E99A6F7FE7BDDFB8AB96B8B1EF6AF02A07AE5E232F5CD61E77D38FC2D4624441DA6F443A78139E6215344905727DFD947D2FF38D720C2734D71F2DB38979E999368AE61AE5E26",
+  "payloadLength": 108,
+  "encodedHex": "44BB6C254D493AB6A1F6AF4514907BB3FBA0B62F4A16C5E0044D156B3A38F20FFF0E5CAC916B16036E99A6F7FE7BDDFB8AB96B8B1EF6AF02A07AE5E232F5CD61E77D38FC2D4624441DA6F443A78139E6215344905727DFD947D2FF38D720C2734D71F2DB38979E999368AE61AE5E263902672CD7010F56C5AE6E244634EB52E21E9293941D937061282EADE0E99559FC425273000C",
+  "sampleRate": 12000,
+  "sampleCount": 56657,
+  "samplesSha256": "67e3d5c05596487a9e2a28d73ea53ed25a399e749ab5d0009f4955c8169441ee",
+  "leaderMs": 240,
+  "channel": {
+    "model": "ARDOP_Win Channel.AddPinkNoiseToFloat (Test form AddNoise)",
+    "snDb": 0,
+    "rndSeed": 3100,
+    "noiseLeaderSamples": 4096,
+    "level": "fail",
+    "thresholdPassDb": 1,
+    "thresholdFailDb": 0
+  },
+  "parameters": {
+    "modulation": "8PSK",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 108,
+    "rsLength": 36
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness generate-noisy on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "frames": 1,
+    "statusText": "8PSK.200.100.E",
+    "quality": 59,
+    "lastRcvdFrameQuality": 59,
+    "hostData": []
+  },
+  "notes": "The clean ardop_win frame with upstream's pink noise: Rnd(-rndSeed), then AddPinkNoiseToFloat(samples, snDb, 0) (S:N is power in 0-3 kHz relative to the whole frame's RMS; 4096 samples of noise alone come first), then CInt to Int32. Decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode); expected.decodeOK means the frame was accepted with the clean frame's status text and, for data frames, the right payload."
+}

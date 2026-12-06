@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "frameName": "4FSK.200.50S.E",
+  "frameType": 72,
+  "kind": "noisy",
+  "cleanVector": "ardop_win/4FSK_200_50S_E",
+  "sessionIdentifier": 255,
+  "payloadHex": "F4AD6038A9CD56AA8157E0B57B165671",
+  "payloadLength": 16,
+  "encodedHex": "48B710F4AD6038A9CD56AA8157E0B57B165671FD3910B8E0FB",
+  "sampleRate": 12000,
+  "sampleCount": 31576,
+  "samplesSha256": "906780b3a4e53d4bac5a51730a69b2aeff7313d161810976fb0cdaabd29a03ab",
+  "leaderMs": 240,
+  "channel": {
+    "model": "ARDOP_Win Channel.AddPinkNoiseToFloat (Test form AddNoise)",
+    "snDb": -8,
+    "rndSeed": 5092,
+    "noiseLeaderSamples": 4096,
+    "level": "pass",
+    "thresholdPassDb": -8,
+    "thresholdFailDb": -9
+  },
+  "parameters": {
+    "modulation": "4FSK",
+    "carriers": 1,
+    "baud": 50,
+    "dataLength": 16,
+    "rsLength": 4
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness generate-noisy on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "frames": 1,
+    "statusText": "4FSK.200.50S.E",
+    "quality": 45,
+    "lastRcvdFrameQuality": 45,
+    "hostData": ["464543F4AD6038A9CD56AA8157E0B57B165671"]
+  },
+  "notes": "The clean ardop_win frame with upstream's pink noise: Rnd(-rndSeed), then AddPinkNoiseToFloat(samples, snDb, 0) (S:N is power in 0-3 kHz relative to the whole frame's RMS; 4096 samples of noise alone come first), then CInt to Int32. Decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode); expected.decodeOK means the frame was accepted with the clean frame's status text and, for data frames, the right payload."
+}

@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "frameName": "4FSK.200.50S.E",
+  "frameType": 72,
+  "kind": "channel",
+  "cleanVector": "ardop_win/4FSK_200_50S_E",
+  "sessionIdentifier": 255,
+  "payloadHex": "F4AD6038A9CD56AA8157E0B57B165671",
+  "payloadLength": 16,
+  "encodedHex": "48B710F4AD6038A9CD56AA8157E0B57B165671FD3910B8E0FB",
+  "sampleRate": 12000,
+  "sampleCount": 27480,
+  "leaderMs": 240,
+  "channel": {
+    "model": "ardop::channel::apply (SwiftARDOP ARDOPChannel port; noise is Channel.vb's, driven by SplitMix64)",
+    "condition": "offset_m50",
+    "snDb": 99,
+    "offsetHz": -50,
+    "clockPpm": 0,
+    "fading": null,
+    "seed": 1002
+  },
+  "parameters": {
+    "modulation": "4FSK",
+    "carriers": 1,
+    "baud": 50,
+    "dataLength": 16,
+    "rsLength": 4
+  },
+  "source": "tools/channel ardop-channel on the ardop_win vector; expected from ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness decode",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "frames": 1,
+    "statusText": "4FSK.200.50S.E",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": [
+      "464543F4AD6038A9CD56AA8157E0B57B165671"
+    ]
+  },
+  "notes": "Clean ardop_win frame, digital silence trimmed, then clock error, fading, frequency offset and pink noise (S:N relative to the unfaded frame, 4096 samples of noise first; snDb above 30 means no noise), clamped to +-32700. Decoders should add silence before and after. expected.decodeOK means ARDOP_Win accepted it with the clean frame's status text and, for data frames, the right payload."
+}

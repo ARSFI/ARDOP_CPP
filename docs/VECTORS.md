@@ -13,6 +13,10 @@ tests/vectors/<source>/<FRAME_NAME>.json   sidecar
 
 `<source>` is `ardop_win` (authoritative, from `tools/ardopwin-harness`),
 `swiftardop`, `ardop` (this port) or `ardopcf` (interop reference only).
+Impaired copies of `ardop_win` frames live in `ardop_win_noisy`
+(`<FRAME>_SN<p|m><dB>`: upstream's pink noise, made by the harness) and
+`ardop_win_channel` (`<FRAME>_<condition>`: fading, offset, clock error,
+made by `tools/channel`); their `expected` is still ARDOP_Win's receiver.
 
 ## Sidecar fields
 
@@ -21,7 +25,7 @@ tests/vectors/<source>/<FRAME_NAME>.json   sidecar
 | `formatVersion` | integer | `1` (absent in the older `ardopcf` sidecars) |
 | `frameName` | string | Upstream frame name, e.g. `4FSK.200.50S.E`; control frames with a parameter add it (`DataACK_Q80`) |
 | `frameType` | integer | Frame type byte |
-| `kind` | string | `data`, `data-rs-correctable`, `data-rs-excess` (a data frame with bytes corrupted in every RS block before modulation: at the correction limit, or one past it), `control` (short 2-byte frames, ACK/NAK) or `special` (ID, ConReq, ConAck, Ping, PingAck) |
+| `kind` | string | `data`, `data-rs-correctable`, `data-rs-excess` (a data frame with bytes corrupted in every RS block before modulation: at the correction limit, or one past it), `control` (short 2-byte frames, ACK/NAK), `special` (ID, ConReq, ConAck, Ping, PingAck), `noisy` or `channel` (an impaired copy of `cleanVector`) |
 | `sessionIdentifier` | integer | Session ID used to encode. ARDOP_Win's unconnected/FEC session ID is **0xFF** (`InitializeConnection`); ardopcf's FEC frames use 0x3F. |
 | `payloadHex`, `payloadLength` | string, integer | Application payload (data frames); empty for control frames |
 | `encodedHex` | string | Bytes handed to the modulator (header, data, CRC, RS parity) |
@@ -29,8 +33,10 @@ tests/vectors/<source>/<FRAME_NAME>.json   sidecar
 | `samplesSha256` | string | SHA-256 of the 16-bit little-endian samples, for bit-exact comparison |
 | `leaderMs` | integer | Leader length (240 ms = 12 symbols) |
 | `parameters` | object | Modulation, carriers, baud, data/RS lengths, or the control frame's arguments. RS variants add `rsBlocks`, `byteErrorsPerBlock`, `corruptedOffsets` (indexes into `encodedHex`, each XOR 0x5A) and, for `data-rs-correctable`, `nominalCorrectablePerBlock` |
+| `cleanVector` | string | `noisy`/`channel` only: the clean vector (`ardop_win/<FRAME>`) the impairment was applied to |
+| `channel` | object | `noisy`: `snDb`, `rndSeed` (Rnd(-rndSeed) before the noise), `level` (`pass`, `fail`, `margin`, `anomaly` or `sweep`), `thresholdPassDb`/`thresholdFailDb`. `channel`: `condition`, `snDb` (above 30: no noise), `offsetHz`, `clockPpm`, `fading` (profile name or null), `seed` (SplitMix64) |
 | `source`, `recorded`, `upstreamCommit` | string | Generator, runtime and ARSFI/ARDOP commit; ISO date |
-| `expected` | object | What ARDOP_Win's own receiver reported: `decodeOK`, `statusText` (the window's "Rcv frame" label), `quality` (the figure `Update4FSKConstellation`/`UpdatePhaseConstellation` posts), `lastRcvdFrameQuality`, `hostData` (hex of what reached the host, e.g. `464543…` = "FEC" + payload) |
+| `expected` | object | What ARDOP_Win's own receiver reported: `decodeOK`, `statusText` (the window's "Rcv frame" label), `quality` (the figure `Update4FSKConstellation`/`UpdatePhaseConstellation` posts), `lastRcvdFrameQuality`, `frames` (impaired vectors: frames the receiver reported, 0 when nothing was detected), `hostData` (hex of what reached the host, e.g. `464543…` = "FEC" + payload) |
 | `notes` | string | Free text |
 
 ## Encoder table (`tests/vectors/ardop_win_encoder/encoder_cases.json`)
@@ -71,3 +77,17 @@ The `ardopcf` captures (2026-11-11) have only `frameName`, `frameType`,
   the corpus. If they ever differ, the .NET 3.5 x86 output is the reference.
 - Quality figures: equal to `expected.quality`; a deliberate receiver
   deviation (docs/PORTING.md) may justify ±1–2.
+- Impaired vectors: `expected.decodeOK` is true only when ARDOP_Win accepted
+  the frame with the clean frame's status text and, for data frames, the
+  exact payload. A port must reach the same accept/reject outcome; near a
+  threshold a deliberate receiver deviation (PORTING.md) can flip one, and
+  that has to be argued case by case. The impairment itself is
+  reproducible: `ardop::channel::addUpstreamNoise` regenerates every
+  `ardop_win_noisy` WAV bit-exactly (and the .NET 3.5 x86 harness makes the
+  same files), and `ardop::channel::apply` regenerates `ardop_win_channel`
+  exactly on macOS and within 1 LSB elsewhere (libm in the fading and
+  frequency shift).
+- `ardop_win_noisy/thresholds.json` records, per frame, every whole S:N
+  from +25 to −20 dB at which ARDOP_Win decoded (one noise seed per step),
+  the pass/fail threshold and isolated failures above it. One realisation
+  per step: a regression reference, not a threshold measurement.

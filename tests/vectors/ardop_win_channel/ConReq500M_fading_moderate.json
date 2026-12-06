@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "frameName": "ConReq500M",
+  "frameType": 50,
+  "kind": "channel",
+  "cleanVector": "ardop_win/ConReq500M",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "32CDDD1877000010AD18628C001036C6C9C8",
+  "sampleRate": 12000,
+  "sampleCount": 24856,
+  "leaderMs": 240,
+  "channel": {
+    "model": "ardop::channel::apply (SwiftARDOP ARDOPChannel port; noise is Channel.vb's, driven by SplitMix64)",
+    "condition": "fading_moderate",
+    "snDb": 0,
+    "offsetHz": 0,
+    "clockPpm": 0,
+    "fading": "moderate",
+    "seed": 8007
+  },
+  "parameters": {
+    "caller": "W1AW",
+    "target": "K1ABC",
+    "bandwidth": "500M"
+  },
+  "source": "tools/channel ardop-channel on the ardop_win vector; expected from ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness decode",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "frames": 1,
+    "statusText": "ConReq500M W1AW>K1ABC L-1",
+    "quality": 65,
+    "lastRcvdFrameQuality": 65,
+    "hostData": []
+  },
+  "notes": "Clean ardop_win frame, digital silence trimmed, then clock error, fading, frequency offset and pink noise (S:N relative to the unfaded frame, 4096 samples of noise first; snDb above 30 means no noise), clamped to +-32700. Decoders should add silence before and after. expected.decodeOK means ARDOP_Win accepted it with the clean frame's status text and, for data frames, the right payload."
+}
