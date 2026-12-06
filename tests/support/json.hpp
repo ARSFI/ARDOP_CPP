@@ -9,7 +9,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace ardop::test {
@@ -21,11 +20,14 @@ struct Json {
     double number = 0.0;
     std::string string;
     std::vector<Json> array;
-    std::vector<std::pair<std::string, Json>> object;
+    // Object members as parallel vectors: std::pair<std::string, Json> would
+    // need Json complete here (libstdc++ checks).
+    std::vector<std::string> keys;
+    std::vector<Json> values;
 
     [[nodiscard]] const Json* find(std::string_view key) const {
-        for (const auto& [k, v] : object)
-            if (k == key) return &v;
+        for (std::size_t i = 0; i < keys.size(); ++i)
+            if (keys[i] == key) return &values[i];
         return nullptr;
     }
     [[nodiscard]] const Json& operator[](std::string_view key) const {
@@ -101,7 +103,8 @@ private:
                 for (;;) {
                     std::string key = str();
                     expect(':');
-                    v.object.emplace_back(std::move(key), value());
+                    v.keys.push_back(std::move(key));
+                    v.values.push_back(value());
                     if (peek() == ',') { ++pos; continue; }
                     expect('}');
                     return v;
