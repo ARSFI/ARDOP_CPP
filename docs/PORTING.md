@@ -48,10 +48,40 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 | `Main.vb` (status/monitor, capture handler, MainPoll) | 2411 | protocol / apps | M3, M5 | Not started | Monitor, ARDOPModem |
 | `HostInterfaceNoIPWorks.vb` | 1430 | host | M4 | Not started | ARDOPHostInterface (behaviour); TCP is new here. Spec: `ARDOP_Win/Documentation/ARDOP TNC Interface Specification.pdf` |
 | `Channel.vb` | 162 | tools/tests | M2 | Not started | ARDOPChannel (with Watterson fading, offset, clock error) |
-| `WaveTools.vb` | 330 | tools/tests | M1 | Partly done (`tests/support/wav.hpp` reads vectors) | – |
+| `WaveTools.vb` | 330 | tools/tests | M1 | Partly done (`tests/support/wav.hpp` reads vectors; `tools/ardopwin-harness` writes them) | – |
 | `Main.vb` DirectSound, `PortAudioVB.vb`, `CMedia.vb` | – | audio | M4 | Replace | ARDOPAudio (drive-level law: attenuation = 50 − 0.5·level dB) |
 | `Radio.vb` | 2608 | – | – | Out of scope for 1.0 (PTT only; open decision) | – |
 | `TNCSetup.vb`, `Test.vb`, `About.vb`, `AddNoise.vb`, `Logs.vb`, `Settings.vb`, `INIFile.vb`, designers | – | apps/ardop-gui | M5 | Rewrite in Qt | ARDOPMonitorUI (drawing rules) |
+
+## Findings from the ARDOP_Win harness (M1, 2026-12-06)
+
+- **Unconnected/FEC session ID is 0xFF** in ARDOP_Win (`InitializeConnection`,
+  `Globals.vb`). ardopcf sends FEC with 0x3F. ARDOP_Win's minimum-distance
+  frame-type decoder still accepted all ten ardopcf frames.
+- **The quality figure lives in the UI.** `Main.UpdatePhaseConstellation`
+  and `Main.Update4FSKConstellation` compute the quality returned to the
+  decoders (and the ACK/NAK quality) while drawing the constellation. Port
+  the arithmetic into core; keep the drawing in the GUI.
+- **Start-up order matters.** Before the first decode, `InitializeFromIni`
+  calls `ClearTuningStats`, `ClearQualityStats` (which allocates the PSK
+  statistics arrays) and `InitializeConnection`. Skipping it makes the
+  first PSK quality calculation throw, and upstream swallows the exception.
+- **The 600-baud demodulator is not error-free on a perfect channel.** The
+  clean 4FSK.2000.600 frames already decode with residual byte errors
+  (2–11 data bytes in a block, payload-dependent; RS corrects them, so the
+  frames decode). That spends part of the RS margin: ARDOP_Win corrects at
+  most 15 (600.E), 20 (600.O) and 24 (600S.E/O) injected errors per block,
+  against a nominal 25. Every other classic frame corrects exactly to
+  `rsLen \ 2` per block. SwiftARDOP behaves the same. This is an upstream
+  property to keep, not to fix: the C++ port must reproduce the same
+  accept/reject outcome on the `ardop_win` RS vectors. It also explains
+  ARDOP_Win failing ardopcf's `4FSK.2000.600.E` capture.
+- **No classic frame leaves 16-bit PCM.** All 137 harness frames (240 ms
+  leader) stay within Int16, so 1.0.2.9's low-16-bit packing in
+  `CreateWaveStream` never wraps.
+- SwiftARDOP's encoder is bit-identical to ARDOP_Win's for every classic
+  data frame. Its decoder matches ARDOP_Win's payloads and quality figures
+  (see `tests/vectors/README.md`).
 
 ## Sync procedure
 
@@ -64,6 +94,20 @@ upstream `main` moves:
    the triage table below.
 4. Record anything in a shipped release that changes classic behaviour
    under "Upstream watch items".
+
+### Triage 2026-12-06: `48f2ae5`…`98f3d21` (1.0.3.3 → 1.0.3.578)
+
+`tools/upstream_triage.py` lists 61 classic candidates. The 40 dated on or
+before 2026-11-05 were reviewed for SwiftARDOP (table below). The 21 since
+then:
+
+| Upstream change | Decision |
+|---|---|
+| 2026-11-22 `MinimalDistanceFrameType`: ignore a lone single-copy BREAK, or an ACK in a 2000 Hz session, while the ISS awaits the final ConAck | **Deferred**: changes receive decisions in a classic state. Ask Phil whether it fixes a classic misdecode or only Burst/2000 Hz calls. |
+| 2026-11-13 `CreateWaveStream`: reject samples outside Int16 before packing | Not applicable: no classic frame exceeds Int16 (harness-checked). The port's encoder should assert the same. |
+| 2026-11-15 `GoertzelRealImagHamming` secondary leader observation; 2026-11-15 `DemodDecode4FSKConReq` RS recheck of recovered control bytes; 2026-11-22 disputed ConAck timing byte; 2026-11-22 `Demod16QAM` paired short-frame recovery | Deferred: acquisition/recovery enhancements, not fixes |
+| 2026-11-23 `DecodePSKData` missing-carrier reporting; 2026-11-23 `ProcessNewSamples` leader SNR and data-mode naming | Not applicable: diagnostics and reporting |
+| `RestoreBuffer`, `ClearDataToSend`, `ProcessNewSamples` stream handoff and bootstrap, monotonic deadline, `GetNextARQFrame` contact phase and 4.5 s call limit, `tmrSendTimeout_Elapsed`, `tmrFinalID_Elapsed`, `SendARQConnectRequest` final-ID caller, CW element generator, host ARQCALL/Burst | Not applicable: Burst, lock ordering, final-ID and new host features |
 
 The tables below were carried over from SwiftARDOP's PORTING.md
 (2026-12-06). Type names are SwiftARDOP's; they apply to the C++ port

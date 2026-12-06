@@ -7,8 +7,11 @@ hosted on winlink.org.
 
 - **Upstream spec:** ARDOP_Win **1.0.2.9** (ARSFI/ARDOP `bc11cb3`), classic
   modes only. OFDM/LDPC/Burst waits until upstream freezes them.
-- **Status:** milestone **M0** (scaffolding). It builds and tests, but there
-  is no modem yet. See [docs/PORTING.md](docs/PORTING.md).
+- **Status:** milestone **M1** (golden vectors). There is no modem yet.
+  `tests/vectors/ardop_win` holds 137 frames from the unmodified ARDOP_Win
+  1.0.2.9 sources (clean, and damaged at and past the Reed-Solomon limit),
+  made by `tools/ardopwin-harness`. See
+  [docs/PORTING.md](docs/PORTING.md).
 
 ## Build
 
@@ -36,7 +39,7 @@ SHA-256).
 | `apps/ardop-tnc` | Headless TNC |
 | `apps/ardop-gui` | Qt 6 GUI (M5) |
 | `tests` | doctest unit and vector tests; `tests/vectors` is the shared corpus ([format](docs/VECTORS.md)) |
-| `tools` | `upstream_triage.py` |
+| `tools` | `ardopwin-harness` (ARDOP_Win 1.0.2.9 run headless: makes and decodes vectors), `vectors/check_swiftardop.py`, `upstream_triage.py` |
 | `docs` | Porting log and vector format |
 
 Planning documents: `~/Developer/ARDOP/ardop-cpp-plan/`.

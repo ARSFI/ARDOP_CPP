@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "frameName": "4FSK.500.100.O_RS8",
+  "frameType": 75,
+  "kind": "data-rs-correctable",
+  "sessionIdentifier": 255,
+  "payloadHex": "E9879C4EDC856F14234950052666140EDA23FD11A3FF9E5E3FD3D4A2341C65CA4639CE5CD5DEDF6759E052439E61E68F9863F0EB26E2A433D5E1A2F2C620470C",
+  "payloadLength": 64,
+  "encodedHex": "4BB440B3879C4EDC856F1423490A052666140EDA23FD11F9FF9E5E3FD3D4A2341C65904639CE5CD5DEDF6759BA52439E61E68F9863F0B126E2A433D5E1A2F2C6201D0C63B75086A0E295248D8EE4565DA4418E7561",
+  "sampleRate": 12000,
+  "sampleCount": 45240,
+  "samplesSha256": "8a1d91fa89c034c01d3ed726acd9fe740f719eae9a24d598014bb56cc000a48d",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "4FSK",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 64,
+    "rsLength": 16,
+    "rsBlocks": 1,
+    "byteErrorsPerBlock": 8,
+    "corruptedOffsets": [3, 13, 23, 34, 44, 54, 65, 75],
+    "nominalCorrectablePerBlock": 8
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "4FSK.500.100.O",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": ["464543E9879C4EDC856F14234950052666140EDA23FD11A3FF9E5E3FD3D4A2341C65CA4639CE5CD5DEDF6759E052439E61E68F9863F0EB26E2A433D5E1A2F2C620470C"]
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

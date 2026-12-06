@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "frameName": "BREAK",
+  "frameType": 35,
+  "kind": "control",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "23DC",
+  "sampleRate": 12000,
+  "sampleCount": 5400,
+  "samplesSha256": "0f6e10c667d2f5b9761c48e0d42b0ffba8074329c8b213d9fa79f09fa191652d",
+  "leaderMs": 240,
+  "parameters": {},
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "BREAK",
+    "quality": 97,
+    "lastRcvdFrameQuality": 97,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

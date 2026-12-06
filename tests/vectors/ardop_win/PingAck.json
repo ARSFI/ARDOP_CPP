@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "frameName": "PingAck",
+  "frameType": 61,
+  "kind": "special",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "3DC2A5A5A5",
+  "sampleRate": 12000,
+  "sampleCount": 8280,
+  "samplesSha256": "9ba7e9654ab7357e8d4f2be132f15aea42ea22f9c0082ad3de8826fe68e50733",
+  "leaderMs": 240,
+  "parameters": {
+    "snDb": 10,
+    "quality": 80
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "PingAck_S:N= 10db Q= 80",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

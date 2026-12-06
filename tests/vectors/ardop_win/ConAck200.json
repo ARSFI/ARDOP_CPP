@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "frameName": "ConAck200",
+  "frameType": 57,
+  "kind": "special",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "39C61E1E1E",
+  "sampleRate": 12000,
+  "sampleCount": 8280,
+  "samplesSha256": "b9e335f42298bf9e9e2242e741c0985357322ce88d950f7ddbe62e77e733f2de",
+  "leaderMs": 240,
+  "parameters": {
+    "receivedLeaderMs": 300
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "ConAck200_300 ms",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

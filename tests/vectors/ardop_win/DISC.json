@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "frameName": "DISC",
+  "frameType": 41,
+  "kind": "control",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "29D6",
+  "sampleRate": 12000,
+  "sampleCount": 5400,
+  "samplesSha256": "b3085a7c077a0d0424af612354b64a14e62441d12d6749081ed73142984385d2",
+  "leaderMs": 240,
+  "parameters": {},
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "DISC",
+    "quality": 97,
+    "lastRcvdFrameQuality": 97,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

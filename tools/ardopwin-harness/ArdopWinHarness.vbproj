@@ -1,0 +1,91 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Headless harness around the UNMODIFIED ARDOP_Win 1.0.2.9 sources.
+    Run ./extract-upstream.sh first; the VB files are compiled from ./upstream.
+    Only the window, host interface, logging and DirectX/WinForms edges are
+    replaced by the files in Shims/.
+
+    Settings mirror ARDOP_Win.vbproj (Release|x86) at bc11cb3:
+    Option Strict Off, Option Infer On, Option Explicit On, Option Compare
+    Binary, integer overflow checks ON (Release).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- net10.0 runs anywhere.  net35 + x86 reproduces the build ARDOP_Win 1.0.2.9
+         shipped (.NET Framework 3.5, 32-bit, legacy x87 JIT) and runs only on
+         Windows with the .NET Framework 3.5 feature enabled. -->
+    <TargetFrameworks>net10.0;net35</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ARDOP_Win1</RootNamespace>
+    <AssemblyName>ardopwin-harness</AssemblyName>
+    <MyType>Empty</MyType>
+    <OptionStrict>Off</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionCompare>Binary</OptionCompare>
+    <RemoveIntegerChecks>false</RemoveIntegerChecks>
+    <Optimize>true</Optimize>
+    <Nullable>disable</Nullable>
+    <!-- Same suppressions as upstream, plus warnings about unused/implicit code. -->
+    <NoWarn>$(NoWarn);41999;42016;42017;42018;42019;42020;42021;42022;42032;42036;42024;42099;42104;42105;42108;42353;42354;42355;40000;42025</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UpstreamDir>$(MSBuildProjectDirectory)/upstream/ARDOP_Win</UpstreamDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Import Include="Microsoft.VisualBasic" />
+    <Import Include="System" />
+    <Import Include="System.Collections" />
+    <Import Include="System.Collections.Generic" />
+    <Import Include="System.Drawing" />
+    <Import Include="System.Diagnostics" />
+    <Import Include="System.Linq" />
+    <Import Include="System.Xml.Linq" />
+  </ItemGroup>
+
+  <!-- Unmodified upstream files (ARDOP_Win 1.0.2.9). -->
+  <ItemGroup>
+    <Compile Include="$(UpstreamDir)/ARDOPprotocol.vb" />
+    <Compile Include="$(UpstreamDir)/BusyDetector.vb" />
+    <Compile Include="$(UpstreamDir)/Channel.vb" />
+    <Compile Include="$(UpstreamDir)/DemodulateDecode12K.vb" />
+    <Compile Include="$(UpstreamDir)/EncodeModulate.vb" />
+    <Compile Include="$(UpstreamDir)/FFT.vb" />
+    <Compile Include="$(UpstreamDir)/FrameInfo.vb" />
+    <Compile Include="$(UpstreamDir)/Globals.vb" />
+    <Compile Include="$(UpstreamDir)/INIFile.vb" />
+    <Compile Include="$(UpstreamDir)/ReedSoloman8.vb" />
+    <Compile Include="$(UpstreamDir)/WaveTools.vb" />
+    <!-- Main.vb UpdatePhaseConstellation / Update4FSKConstellation, extracted verbatim. -->
+    <Compile Include="$(MSBuildProjectDirectory)/upstream/MainConstellation.vb" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims/*.vb" />
+    <Compile Include="Harness/*.vb" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="upstream/COMMIT" Link="UPSTREAM_COMMIT" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net35'">
+    <PlatformTarget>x86</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.IO.Ports" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net35'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <Target Name="CheckUpstream" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(UpstreamDir)/EncodeModulate.vb')" Text="Run ./extract-upstream.sh first (ARDOP_Win sources not found in $(UpstreamDir))." />
+  </Target>
+</Project>

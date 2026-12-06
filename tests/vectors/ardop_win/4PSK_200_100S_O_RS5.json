@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "frameName": "4PSK.200.100S.O_RS5",
+  "frameType": 67,
+  "kind": "data-rs-excess",
+  "sessionIdentifier": 255,
+  "payloadHex": "B7EB09E6270B797FD482C8AA5629869F",
+  "payloadLength": 16,
+  "encodedHex": "43BC10EDEB09E62751797FD48292AA5629869F013C160EE0D7AB9A218E",
+  "sampleRate": 12000,
+  "sampleCount": 18481,
+  "samplesSha256": "0c5f9a7f938080867bc15a0f31af038f4077a0fe56f37cc9f9686ec8b41b317d",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "4PSK",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 16,
+    "rsLength": 8,
+    "rsBlocks": 1,
+    "byteErrorsPerBlock": 5,
+    "corruptedOffsets": [3, 8, 13, 19, 24]
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "statusText": "4PSK.200.100S.O",
+    "quality": 99,
+    "lastRcvdFrameQuality": 99,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

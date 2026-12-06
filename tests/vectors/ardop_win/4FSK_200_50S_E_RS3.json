@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "frameName": "4FSK.200.50S.E_RS3",
+  "frameType": 72,
+  "kind": "data-rs-excess",
+  "sessionIdentifier": 255,
+  "payloadHex": "F4AD6038A9CD56AA8157E0B57B165671",
+  "payloadLength": 16,
+  "encodedHex": "48B710AEAD6038A9CD56F08157E0B57B16562BFD3910B8E0FB",
+  "sampleRate": 12000,
+  "sampleCount": 27480,
+  "samplesSha256": "069c2109c22340726bb7beba45074708c398552abaecf71aebe9c37e5b8fee1a",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "4FSK",
+    "carriers": 1,
+    "baud": 50,
+    "dataLength": 16,
+    "rsLength": 4,
+    "rsBlocks": 1,
+    "byteErrorsPerBlock": 3,
+    "corruptedOffsets": [3, 10, 18]
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "statusText": "4FSK.200.50S.E",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

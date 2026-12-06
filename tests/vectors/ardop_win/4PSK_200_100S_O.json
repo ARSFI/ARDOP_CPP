@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "frameName": "4PSK.200.100S.O",
+  "frameType": 67,
+  "kind": "data",
+  "sessionIdentifier": 255,
+  "payloadHex": "B7EB09E6270B797FD482C8AA5629869F",
+  "payloadLength": 16,
+  "encodedHex": "43BC10B7EB09E6270B797FD482C8AA5629869F5B3C160EE08DAB9A218E",
+  "sampleRate": 12000,
+  "sampleCount": 18481,
+  "samplesSha256": "2c5e89338a251b025cd1e87f172f4c4317d1b0c7cf1f939aa576f6458d38f26a",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "4PSK",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 16,
+    "rsLength": 8
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "4PSK.200.100S.O",
+    "quality": 99,
+    "lastRcvdFrameQuality": 99,
+    "hostData": ["464543B7EB09E6270B797FD482C8AA5629869F"]
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "frameName": "16QAM.200.100.O_RS33",
+  "frameType": 71,
+  "kind": "data-rs-excess",
+  "sessionIdentifier": 255,
+  "payloadHex": "80CC6053A9708C66607085FC2C5FF2BDAE0018D881D69B4E2649EB29AFBA2A2EA43008B3DF76A9D8D940A46A0A02292D5A94E807F5F53CD2CB810374D7E2297E32E89CA0C76061A349F7A5D90F8BA3F9C3F34809341653CEC7D22814B6D7413A6EE48A9B368752310B5374904B0899137DB358DA66A1E355F566DC5513D95A0D",
+  "payloadLength": 128,
+  "encodedHex": "47B880DACC6053A92A8C66607085A62C5FF2BDAE5A18D881D69B142649EB29AFE02A2EA43008E9DF76A9D8D91AA46A0A0229775A94E807F5AF3CD2CB81032ED7E2297E32B29CA0C7603BA349F7A5D9558BA3F9C3F31209341653CE9DD22814B6D71B3A6EE48A9B6C8752310B532E904B08991327B358DA66A1B955F566DC5549D95A0D1F7AB661FC5D6A88E61DCAA73A901B58D85E6687CD167A44D39D60F8962FEFC3D5BE673CC1F2EBCCD1231BBEC8C19E6789B741EF9500B36E68CE7511050FE25B5212",
+  "sampleRate": 12000,
+  "sampleCount": 52321,
+  "samplesSha256": "88f5e604211756ec2d5443d24e89807a63c9e8fd53efa137515c638ba6aeb272",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "16QAM",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 128,
+    "rsLength": 64,
+    "rsBlocks": 1,
+    "byteErrorsPerBlock": 33,
+    "corruptedOffsets": [3, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 73, 79, 85, 91, 97, 103, 109, 115, 121, 127, 133, 138, 144, 150, 156, 162, 168, 174, 180, 186, 192]
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "statusText": "16QAM.200.100.O",
+    "quality": 95,
+    "lastRcvdFrameQuality": 95,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

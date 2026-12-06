@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "frameName": "4PSK.200.100.O_RS17",
+  "frameType": 65,
+  "kind": "data-rs-excess",
+  "sessionIdentifier": 255,
+  "payloadHex": "6FA8FBB5F1ACAA3749E9D64E6CC3CB80B7C7DEA0F46BC33C05CD2137793F32FD415C4C4CC66B3B4C27ECB7592270A53887F067F93DEF83154C0E71BE2ABE3BB0",
+  "payloadLength": 64,
+  "encodedHex": "41BE4035A8FBB5F1F6AA3749E9D6146CC3CB80B79DDEA0F46BC36605CD2137796532FD415C164CC66B3B4C7DECB7592270FF3887F067F967EF83154C0E2BBE2ABE3BB00D71D1F098A1121FD5798B439130066018C918FED6E588E49945AFAB596930E35025",
+  "sampleRate": 12000,
+  "sampleCount": 53041,
+  "samplesSha256": "691df1fcdff88fe336ed7ce70c1be0d5c221bcc1cd4d5ee81e7894768ee1fea4",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "4PSK",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 64,
+    "rsLength": 32,
+    "rsBlocks": 1,
+    "byteErrorsPerBlock": 17,
+    "corruptedOffsets": [3, 8, 14, 20, 26, 32, 37, 43, 49, 55, 61, 67, 72, 78, 84, 90, 96]
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": false,
+    "statusText": "4PSK.200.100.O",
+    "quality": 99,
+    "lastRcvdFrameQuality": 99,
+    "hostData": []
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

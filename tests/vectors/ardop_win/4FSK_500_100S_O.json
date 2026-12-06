@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "frameName": "4FSK.500.100S.O",
+  "frameType": 77,
+  "kind": "data",
+  "sessionIdentifier": 255,
+  "payloadHex": "BDE8016759697648357F7610BD8258C2FB183E705D094C148D9F9FA0CC4FB6F8",
+  "payloadLength": 32,
+  "encodedHex": "4DB220BDE8016759697648357F7610BD8258C2FB183E705D094C148D9F9FA0CC4FB6F88B75309F1EE83D3BD993",
+  "sampleRate": 12000,
+  "sampleCount": 26040,
+  "samplesSha256": "6d40d69a29ab54f214168ea87d8f53a3c2aa1d8a79cd99086006a37f1c62c8d9",
+  "leaderMs": 240,
+  "parameters": {
+    "modulation": "4FSK",
+    "carriers": 1,
+    "baud": 100,
+    "dataLength": 32,
+    "rsLength": 8
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "4FSK.500.100S.O",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": ["464543BDE8016759697648357F7610BD8258C2FB183E705D094C148D9F9FA0CC4FB6F8"]
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

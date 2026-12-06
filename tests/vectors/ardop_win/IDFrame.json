@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "frameName": "IDFrame",
+  "frameType": 48,
+  "kind": "special",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "30CFDD18770000109AE4D1C32000800E99E0",
+  "sampleRate": 12000,
+  "sampleCount": 20760,
+  "samplesSha256": "6e2de0afab92428534247e3a29cf5dbc4f20e244fcd6c9d94b567d8241c6abd4",
+  "leaderMs": 240,
+  "parameters": {
+    "callsign": "W1AW",
+    "gridSquare": "FN31pr"
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "IDFrame_W1AW [FN31pr]",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": ["49444649443A57314157205B464E333170725D3A20"]
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}

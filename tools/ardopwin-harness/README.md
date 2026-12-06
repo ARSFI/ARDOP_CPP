@@ -1,0 +1,68 @@
+# ardopwin-harness
+
+Runs the **unmodified ARDOP_Win 1.0.2.9 VB.NET sources** headless, to produce
+and check the authoritative test vectors (milestone M1).
+
+The ARSFI source is not copied into this repository. `extract-upstream.sh`
+extracts it from a local ARSFI/ARDOP clone at the pinned commit into
+`upstream/` (git-ignored), and the project compiles it from there.
+
+## What is compiled
+
+| Upstream (unmodified, `bc11cb3`) | Stand-ins in `Shims/` |
+|---|---|
+| `ARDOPprotocol.vb`, `DemodulateDecode12K.vb`, `EncodeModulate.vb`, `FrameInfo.vb`, `ReedSoloman8.vb`, `Globals.vb`, `FFT.vb`, `BusyDetector.vb`, `Channel.vb`, `WaveTools.vb`, `INIFile.vb` | `Main` (the WinForms window: same members, captures `SendFrame` instead of playing), `HostInterfaceNoIPWorks` (records host commands and data instead of TCP), `Logs` (in memory), `Application`, DirectSound device types, `Bitmap` (drawing discarded), `My.Computer.FileSystem` |
+| `Main.vb`'s `UpdatePhaseConstellation` and `Update4FSKConstellation`, **extracted verbatim** by `extract-upstream.sh` into `upstream/MainConstellation.vb`. ARDOP_Win computes its quality figure inside these drawing routines. | |
+
+The stand-in `Main` constructor follows upstream's start-up order:
+`DemodulateDecode12K`, `ARDOPprotocol` and `BusyDetector` are created with
+the form; then `InitializeFromIni` ends with `ClearTuningStats`,
+`ClearQualityStats` and `InitializeConnection`; then `EncodeModulate` is
+created. MCB settings are InitializeFromIni's defaults, except the 240 ms
+leader. Compiler options match `ARDOP_Win.vbproj` (Release): Option Strict
+Off, integer overflow checks on. The executable path contains no "debug",
+which matters because several decoders change behaviour when it does.
+
+## Build and run
+
+Requires the .NET SDK (10 or later).
+
+```bash
+./extract-upstream.sh                       # ARDOP_REPO / ARDOP_COMMIT override the defaults
+dotnet build -c Release
+dotnet bin/Release/net10.0/ardopwin-harness.dll generate ../../tests/vectors/ardop_win
+dotnet bin/Release/net10.0/ardopwin-harness.dll decode some.wav other.wav   # any implementation's WAVs
+```
+
+`generate` encodes every classic frame the way ARDOPprotocol does:
+- data frames as `GetNextFECFrame` encodes repeated frames;
+- each data frame again with bytes corrupted (XOR 0x5A, spread through
+  every Reed-Solomon block) at the correction limit and one byte past it.
+  For the 600-baud frames, whose clean decode already uses part of the RS
+  margin, the "at the limit" variant is the most errors ARDOP_Win still
+  corrects (found by decoding);
+- control frames as the ARQ code does.
+
+It writes one WAV + JSON per frame ([format](../../docs/VECTORS.md)), and
+decodes each WAV back through ARDOP_Win's own receiver
+(`ProcessNewSamples` in 1024-sample blocks, DISC, FEC mode) to record the
+expected result. It exits non-zero if any frame fails to decode, decodes
+to the wrong payload, or exceeds 16-bit PCM; frames past the RS limit only
+have to avoid handing wrong data to the host. The output is deterministic.
+
+`ARDOP_HARNESS_LOG=1` echoes upstream's debug and exception log to stderr.
+
+## Targets
+
+- `net10.0`: runs anywhere. The current vectors were produced this way
+  (on Apple Silicon).
+- `net35` (x86): the runtime 1.0.2.9 shipped on (.NET Framework 3.5,
+  32-bit, legacy x87 JIT). Windows only; needs the ".NET Framework 3.5"
+  Windows feature. Run there to confirm the vectors bit-for-bit:
+
+  ```bat
+  dotnet build -c Release
+  bin\Release\net35\ardopwin-harness.exe generate out
+  ```
+
+  Then compare `samplesSha256` in `out\*.json` with `tests/vectors/ardop_win`.

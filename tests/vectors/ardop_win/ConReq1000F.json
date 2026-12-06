@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "frameName": "ConReq1000F",
+  "frameType": 55,
+  "kind": "special",
+  "sessionIdentifier": 255,
+  "payloadHex": "",
+  "payloadLength": 0,
+  "encodedHex": "37C8DD1877000010AD18628C001036C6C9C8",
+  "sampleRate": 12000,
+  "sampleCount": 20760,
+  "samplesSha256": "27d7c63b9b641dbd969458f2d7325fccdb6a7a0f82b00f49dda23983621243fb",
+  "leaderMs": 240,
+  "parameters": {
+    "caller": "W1AW",
+    "target": "K1ABC",
+    "bandwidth": "1000F"
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "statusText": "ConReq1000F W1AW>K1ABC",
+    "quality": 98,
+    "lastRcvdFrameQuality": 98,
+    "hostData": ["415251205B436F6E52657131303030463A2057314157203E204B314142435D20"]
+  },
+  "notes": "Frame samples only; decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode)."
+}
