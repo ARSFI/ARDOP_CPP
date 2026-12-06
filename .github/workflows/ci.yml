@@ -31,21 +31,28 @@ jobs:
             preset: ci
             cc: gcc-14
             cxx: g++-14
-          - name: Linux (Clang 18)
+          # Clang 19 is the oldest Clang whose __cpp_concepts lets libstdc++
+          # enable <expected>; Clang 18 cannot build C++23 code that uses it.
+          - name: Linux (Clang 19)
             os: ubuntu-24.04
             preset: ci
-            cc: clang-18
-            cxx: clang++-18
+            cc: clang-19
+            cxx: clang++-19
+            apt: clang-19
           - name: Linux (ASan + UBSan)
             os: ubuntu-24.04
             preset: asan
-            cc: clang-18
-            cxx: clang++-18
+            cc: clang-19
+            cxx: clang++-19
+            apt: clang-19 libclang-rt-19-dev
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - name: Install compiler
+        if: matrix.apt
+        run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.apt }}
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
       - name: Build
