@@ -38,6 +38,13 @@ std::vector<std::int32_t> tone(double hz, std::size_t n, double amplitude = 1000
     return out;
 }
 
+ChannelSettings noisy(int snDb, std::uint64_t seed) {
+    ChannelSettings s;
+    s.snDb = snDb;
+    s.seed = seed;
+    return s;
+}
+
 // Power of `s` at `hz` (single-bin DFT), for frequency checks.
 double powerAt(const std::vector<std::int32_t>& s, double hz) {
     double re = 0;
@@ -131,7 +138,9 @@ TEST_CASE("Channel extensions") {
     }
     SUBCASE("frequency shift moves a tone") {
         const auto t = tone(1500, 12000);
-        const auto shifted = ardop::channel::apply(t, {.offsetHz = 50});
+        ChannelSettings settings;
+        settings.offsetHz = 50;
+        const auto shifted = ardop::channel::apply(t, settings);
         CHECK(powerAt(shifted, 1550) > 100 * powerAt(shifted, 1500));
         CHECK(powerAt(shifted, 1550) > 100 * powerAt(shifted, 1450));
     }
@@ -143,7 +152,9 @@ TEST_CASE("Channel extensions") {
     }
     SUBCASE("fading is seeded and keeps mean power") {
         const auto t = tone(1500, 120000);
-        ChannelSettings settings{.fading = FadingProfile::named("moderate"), .seed = 7};
+        ChannelSettings settings;
+        settings.fading = FadingProfile::named("moderate");
+        settings.seed = 7;
         const auto a = ardop::channel::apply(t, settings);
         const auto b = ardop::channel::apply(t, settings);
         CHECK(a == b);
@@ -153,10 +164,10 @@ TEST_CASE("Channel extensions") {
     }
     SUBCASE("noise is seeded") {
         const auto t = tone(1500, 12000);
-        const auto a = ardop::channel::apply(t, {.snDb = 0, .seed = 3});
+        const auto a = ardop::channel::apply(t, noisy(0, 3));
         CHECK(a.size() == t.size() - 1 + kNoiseLeaderSamples);  // t[0] == 0 is trimmed
-        CHECK(a == ardop::channel::apply(t, {.snDb = 0, .seed = 3}));
-        CHECK(a != ardop::channel::apply(t, {.snDb = 0, .seed = 4}));
+        CHECK(a == ardop::channel::apply(t, noisy(0, 3)));
+        CHECK(a != ardop::channel::apply(t, noisy(0, 4)));
     }
 }
 
