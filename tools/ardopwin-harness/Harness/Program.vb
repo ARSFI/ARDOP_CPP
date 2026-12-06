@@ -10,6 +10,8 @@
 '   generate-noisy <outdir>             frames with upstream's pink noise
 '                                       around each decode threshold
 '                                       (Noisy.vb)
+'   rs-table <out.json>                 ReedSoloman8.RSDecode on corrupted
+'                                       codewords (RsTable.vb)
 '   encode-table <out.json>             ARDOP_Win's byte encoders on edge
 '                                       cases (EncodeTable.vb)
 '
@@ -82,6 +84,9 @@ Module Program
                 Case "generate-noisy"
                     If args.Length < 2 Then Return Usage()
                     Return Noisy.GenerateNoisy(args(1), 240)
+                Case "rs-table"
+                    If args.Length < 2 Then Return Usage()
+                    Return RsTable.Write(args(1), UpstreamCommit(), RuntimeDescription())
                 Case "encode-table"
                     If args.Length < 2 Then Return Usage()
                     Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
@@ -99,6 +104,7 @@ Module Program
         Console.Error.WriteLine("       ardopwin-harness decode <file.wav>...")
         Console.Error.WriteLine("       ardopwin-harness generate-noisy <outdir>")
         Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness rs-table <out.json>")
         Return 2
     End Function
 

@@ -40,7 +40,7 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 | `DemodulateDecode12K.vb` | 3710 | core | M2 | Not started | Goertzel, ReceiveFrontEnd, FSK/PSK demodulators, LeaderAcquisition, FrameReceiver, FrameDecoder, ControlFrames |
 | `EncodeModulate.vb` | 1777 | core | M2 | Byte encoders (`frame_encoder.*`) and modulators/transmit filters (`modulator.*`) done, bit-exact on all 137 vectors; `Mod4FSKFrameID` and CW ID not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
 | `FrameInfo.vb` | 497 | core | M2 | Done (`frame_info.*`) | FrameCatalog |
-| `ReedSoloman8.vb` | 903 | core | M2 | Encoder done (`reed_solomon.*`); decoder not started | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
+| `ReedSoloman8.vb` | 903 | core | M2 | Done (`reed_solomon.*`): encoder, and a literal decoder that matches RSDecode on all 999 `rs-table` cases (35 of them upstream miscorrections past t). `CorrectRawDataWithRS` in `frame_decoder.*` | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
 | `FFT.vb` | 406 | core | M2 | Replace | pocketfft behind an interface; only magnitudes are used (busy detector) |
 | `Globals.vb` | 856 | core / protocol | M2 | Partly done: `vb.hpp` (VB numeric semantics), `crc.*` (CRC16), `callsign.*` (callsign/grid packing, syntax check) | CRC16, CRC8, Callsign |
 | `ARDOPprotocol.vb` | 2368 | protocol | M3 | Not started | ARQEngine (incl. the Main.vb MainPoll/SendFrame parts) |

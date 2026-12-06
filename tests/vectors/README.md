@@ -72,6 +72,13 @@ fading or offset simulation), 7.9 MB. `expected` is ARDOP_Win's receiver
 (`ardopwin-harness decode`): it decodes 50 of the 80 (every offset and
 clock case; fading at +6 dB over threshold fails often).
 
+## `ardop_win_rs/` (recorded 2026-12-06)
+
+`rs_decode_cases.json`: 999 `ReedSoloman8.RSDecode` cases from the same
+unmodified sources (`ardopwin-harness rs-table`, 800 KB; see
+docs/VECTORS.md). 35 are miscorrections past t that upstream reports as
+corrected.
+
 ## `ardop_win_encoder/` (recorded 2026-12-06)
 
 `encoder_cases.json`: 1726 byte-level encoder cases from the same unmodified

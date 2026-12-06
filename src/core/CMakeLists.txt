@@ -5,6 +5,7 @@
 add_library(ardop_core
     callsign.cpp
     crc.cpp
+    frame_decoder.cpp
     frame_encoder.cpp
     frame_info.cpp
     modulator.cpp

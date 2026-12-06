@@ -6,7 +6,9 @@
 // 255 - 2t is treated as having leading zeros, which are not sent.  The
 // codeword is the message followed by the parity symbols bb[0] .. bb[2t-1].
 //
-// This batch ports the encoder; RSDecode follows with the receive path.
+// The decoder is Rockliff's Berlekamp iteration, kept literally: upstream
+// lays the received bytes out differently from the encoder's polynomial, and
+// the RS vectors (data-rs-correctable / data-rs-excess) pin the result.
 #pragma once
 
 #include <array>
@@ -30,6 +32,17 @@ public:
     /// not set yet (upstream would throw) or the message is longer than
     /// 255 - 2t (upstream returns Nothing).
     [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode(std::span<const std::uint8_t> message) const;
+
+    struct Decoded {
+        std::vector<std::uint8_t> data;  // message without parity (empty on a length error)
+        bool corrected = false;          // blnCorrected
+    };
+    /// RSDecode: the message part of `received` (message + 2t parity),
+    /// corrected if decode_rs could; otherwise the received message bytes
+    /// unchanged and corrected = false.  As upstream, "corrected" can be
+    /// wrong, so callers confirm with the CRC.  Lengths outside 2t+1 .. 255
+    /// give an empty message.
+    [[nodiscard]] Decoded decode(std::span<const std::uint8_t> received) const;
 
 private:
     int tt_ = 0;

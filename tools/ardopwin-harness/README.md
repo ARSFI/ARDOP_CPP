@@ -34,6 +34,7 @@ dotnet bin/Release/net10.0/ardopwin-harness.dll generate ../../tests/vectors/ard
 dotnet bin/Release/net10.0/ardopwin-harness.dll generate-noisy ../../tests/vectors/ardop_win_noisy
 dotnet bin/Release/net10.0/ardopwin-harness.dll decode some.wav other.wav   # any implementation's WAVs
 dotnet bin/Release/net10.0/ardopwin-harness.dll encode-table ../../tests/vectors/ardop_win_encoder/encoder_cases.json
+dotnet bin/Release/net10.0/ardopwin-harness.dll rs-table ../../tests/vectors/ardop_win_rs/rs_decode_cases.json
 ```
 
 `encode-table` writes the byte encoders' results on edge cases, with no
@@ -55,6 +56,9 @@ decodes each WAV back through ARDOP_Win's own receiver
 expected result. It exits non-zero if any frame fails to decode, decodes
 to the wrong payload, or exceeds 16-bit PCM; frames past the RS limit only
 have to avoid handing wrong data to the host. The output is deterministic.
+
+`rs-table` (Harness/RsTable.vb) records `ReedSoloman8.RSDecode` on
+corrupted codewords, past the correction limit included.
 
 `generate-noisy` (Harness/Noisy.vb) adds upstream's pink noise
 (`Channel.AddPinkNoiseToFloat`, as the Test form's AddNoise applies it,

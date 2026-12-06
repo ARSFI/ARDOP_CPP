@@ -39,6 +39,17 @@ made by `tools/channel`); their `expected` is still ARDOP_Win's receiver.
 | `expected` | object | What ARDOP_Win's own receiver reported: `decodeOK`, `statusText` (the window's "Rcv frame" label), `quality` (the figure `Update4FSKConstellation`/`UpdatePhaseConstellation` posts), `lastRcvdFrameQuality`, `frames` (impaired vectors: frames the receiver reported, 0 when nothing was detected), `hostData` (hex of what reached the host, e.g. `464543…` = "FEC" + payload) |
 | `notes` | string | Free text |
 
+## RS decode table (`tests/vectors/ardop_win_rs/rs_decode_cases.json`)
+
+`ardopwin-harness rs-table` runs `ReedSoloman8.RSDecode` on corrupted
+codewords for every (t, codeword length) ARDOP uses (and a few others):
+0 to t + 4, 2t and 3t byte errors, three seeds each, one random received
+word per configuration, and two rejected lengths. Each case has `t`,
+`errors`, `messageHex` (null when not from a codeword), `receivedHex`,
+`decodedHex` (what RSDecode returned) and `corrected` (blnCorrected).
+Past t the decoder sometimes reports success with a wrong message; a port
+must reproduce those too, since the CRC is what catches them.
+
 ## Encoder table (`tests/vectors/ardop_win_encoder/encoder_cases.json`)
 
 `ardopwin-harness encode-table` runs ARDOP_Win's byte encoders, with no
