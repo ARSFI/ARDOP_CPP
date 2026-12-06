@@ -37,7 +37,7 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 
 | ARDOP_Win file | Lines | C++ module | Milestone | Status | Swift reference |
 |---|---:|---|---|---|---|
-| `DemodulateDecode12K.vb` | 3710 | core | M2 | Not started | Goertzel, ReceiveFrontEnd, FSK/PSK demodulators, LeaderAcquisition, FrameReceiver, FrameDecoder, ControlFrames |
+| `DemodulateDecode12K.vb` | 3710 | core | M2 | In progress. Receive front end done (`demodulator.*`): Goertzel variants, `SearchFor2ToneLeader3`, `MixNCOFilter`/`FSMixFilter2000Hz`, `Filter75Hz`/`EnvelopeCorrelator`, symbol framing, `AcquireFrameSyncRSB`, `Acquire4FSKFrameType`/`MinimalDistanceFrameType`; matches `ardop_win_trace` stage by stage on all 297 WAVs. Body demodulators and `DecodeFrame` next. `CorrectRawDataWithRS` in `frame_decoder.*` | Goertzel, ReceiveFrontEnd, FSK/PSK demodulators, LeaderAcquisition, FrameReceiver, FrameDecoder, ControlFrames |
 | `EncodeModulate.vb` | 1777 | core | M2 | Byte encoders (`frame_encoder.*`) and modulators/transmit filters (`modulator.*`) done, bit-exact on all 137 vectors; `Mod4FSKFrameID` and CW ID not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
 | `FrameInfo.vb` | 497 | core | M2 | Done (`frame_info.*`) | FrameCatalog |
 | `ReedSoloman8.vb` | 903 | core | M2 | Done (`reed_solomon.*`): encoder, and a literal decoder that matches RSDecode on all 999 `rs-table` cases (35 of them upstream miscorrections past t). `CorrectRawDataWithRS` in `frame_decoder.*` | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
@@ -85,6 +85,16 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
   measurements below (4FSK.200.50S −8, 4PSK.200 −3, 16QAM.200 +2 dB).
   Those failures are part of the expected behaviour the C++ receiver must
   reproduce.
+- **ARDOP_Win's leader offset is not bit-stable across its own runtimes.**
+  `ardopwin-harness trace` on .NET Framework 3.5 x86 (the shipped runtime,
+  x87 floating point) and on .NET 10 (SSE2/NEON) gives leader offsets that
+  differ in the last bits on 291 of 300 leaders, by at most 2.2e-13 Hz.
+  Every later stage is identical: read pointers, the SHA-256 of the mixed
+  and filtered samples, frame types and decodes. The trace test therefore
+  compares the offset within 1e-9 Hz and everything else exactly.
+  `bytLastARQSessionID` is never initialised upstream (0, not 0xFF as
+  SwiftARDOP assumes); the C++ default follows upstream and the FEC trace
+  depends on it.
 - **No classic frame leaves 16-bit PCM.** All 137 harness frames (240 ms
   leader) stay within Int16, so 1.0.2.9's low-16-bit packing in
   `CreateWaveStream` never wraps.
@@ -129,8 +139,8 @@ bytes, frame selection, timing or host-visible behaviour.
 
 | Where | Deviation | Why |
 |---|---|---|
-| `ARDOPLeaderSearch` | "20 s since the last good frame-type decode" is measured on the 12 kHz sample clock, not the wall clock. | Identical in real time; deterministic in tests. |
-| `ARDOPFrameTypeDecoder` | Non-matching-copy branches compare the two *minimum* distances. | 1.0.2.9 compared against the distance of the last candidate examined (`dblDistance1/2`), a bug upstream fixed on 2026-10-18 ("could prefer a weaker wrong type or reject a strong second copy"). |
+| `ARDOPLeaderSearch` (C++: `Demodulator`) | "20 s since the last good frame-type decode" is measured on the 12 kHz sample clock, not the wall clock. C++: on an injected `Demodulator::Clock`; the frame receiver drives it from the sample count. | Identical in real time; deterministic in tests. |
+| `ARDOPFrameTypeDecoder` (C++: `minimalDistanceFrameType`) | Non-matching-copy branches compare the two *minimum* distances. | 1.0.2.9 compared against the distance of the last candidate examined (`dblDistance1/2`), a bug upstream fixed on 2026-10-18 ("could prefer a weaker wrong type or reject a strong second copy"). |
 | `ARDOPFSKDemodulator.refine600BaudTiming` | Before a 600 baud frame is demodulated, the data pointer is refined over one symbol period using the tone separation of the first 48 data symbols that carry energy; ties keep the unrefined pointer. | ARDOP_Win's envelope correlator peak is broad (0.3 % across ±8 samples) and the 1500 Hz phase check is ambiguous every 4 samples, so leader framing lands up to ±8 samples off.  Harmless at 50/100 baud; at 600 baud (20-sample symbols) it put ardopcf's own captures at the RS limit and one in two long frames failed.  ardopcf addresses the same weakness with a sliding-DFT tracker and has disabled `Track1Car4FSK600bd`.  Upstream's tracker is kept after the refined start.  Measured in pink noise (2026-11-17): 4FSK.2000.600 decodes from +8 dB with the refinement, +14 dB (600) and +30 dB (600S) without it; ardopcf needs +20 to +26 dB. |
 | `ARDOPARQEngine` | Upstream's timers, `Thread.Sleep`s and `Now()` are deadlines on the caller's clock; `tick` stands in for the 100 ms MainPoll. | Determinism and testability; behaviour at 100 ms resolution is the same. |
 | `ARDOPARQEngine` | `intRmtLeaderMeasure` (leader detect to frame type) is measured at capture-block granularity. | Upstream measures it on the capture thread at the same granularity. |
@@ -162,6 +172,12 @@ where they still differ, all on inputs a working TNC never produces.
 | `strFilename` / `strLastWavStream` | Encoders also build a display name. | Not in core; the GUI builds its own labels. |
 | Modulators (`Mod4FSKData`, `Mod4FSK600BdData`, `ModPSK`, `ModQAM`) | Read the frame type and leader/trailer lengths from globals (`MCB`), write `intSamples` and queue playback; an unsupported baud or carrier count throws or indexes past a template. | `Modulator` returns the filtered samples for the bytes and an explicit `ModulationTiming`; unsupported frames give `std::nullopt`. The samples are identical: modulating every vector's `encodedHex` reproduces its WAV exactly, including ModPSK/ModQAM's one spare zero sample before the trailer. |
 | `Mod4FSKFrameID`, CW ID | Present. | `Mod4FSKFrameID` is unused by the protocol and not ported; CW ID comes with the protocol layer. |
+| Receive front end: `FSMixFilter2000Hz`, `Filter75Hz`, `EnvelopeCorrelator`, `ComputeDecodeDistance`, `DemodFrameType4FSK` | Int32 accumulators and products are overflow-checked: past Int32 they throw, and `FSMixFilter2000Hz` then drops the whole block's output. | Accumulators clamp (`vb::cint`); products and tone sums are computed in 64 bits. Unreachable with 16-bit audio. |
+| `SearchFor2ToneLeader3`, `MinimalDistanceFrameType`, `Acquire4FSKFrameType` | `Now` (wall clock). | `Demodulator::Clock`, injected. |
+| `x ^ 2` in the demodulators | `Math.Pow(x, 2)`, i.e. the C runtime's `pow`. | `x * x`, correctly rounded on every platform. `pow(x, 2)` is not always `x * x` (macOS libm differs on one traced leader offset); see the runtime finding above. |
+| `Filter75Hz` | Its prior-sample buffer is an untyped `Static` that `EnvelopeCorrelator` reinitialises on every call. | Always zero, which is what upstream computes. |
+| `Update4FSKConstellation` | Draws the constellation bitmap, queues status text and updates statistics, and sets the quality. | `fsk4Quality` computes the quality only; display and statistics belong to the monitor feed. |
+| `Acquire4FSKFrameType` | Sends `PENDING` to the host for ConReq and Ping frame types; accumulates tuning statistics. | The caller sends `PENDING` (a function of the returned type); statistics not kept yet. |
 
 ## Upstream quirks kept as-is
 

@@ -66,7 +66,8 @@ silence) and `event`:
   DecodeFrame), `ok`, `dataHex`, `lastRcvdFrameQuality`.
 
 `filteredSha` is SHA-256 of intFilteredMixedSamples as Int32 little-endian.
-A port matches a stage when every field matches; the hash pins the whole
+A port matches a stage when every field matches (the offset within 1e-9 Hz:
+ARDOP_Win's own runtimes differ in its last bits); the hash pins the whole
 mixer/filter output, not only the decision.
 
 ## Encoder table (`tests/vectors/ardop_win_encoder/encoder_cases.json`)

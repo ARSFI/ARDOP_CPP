@@ -54,6 +54,10 @@ public:
     /// FSXmtFilter*_1500Hz, including AddTrailer (which runs first).
     [[nodiscard]] Samples transmitFilter(Filter filter, Samples samples, int trailerMs) const;
 
+    /// int50BaudTwoToneLeaderTemplate: one symbol of the two-tone leader,
+    /// which the receiver's envelope correlator also uses.
+    [[nodiscard]] std::span<const std::int32_t, 240> leaderTemplate() const noexcept { return leaderTemplate_; }
+
 private:
     Samples leaderWithSync(int symbols) const;
     void appendFrameType(Samples& out, std::size_t& ptr, std::span<const std::uint8_t> encoded) const;

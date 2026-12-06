@@ -3,6 +3,7 @@ add_executable(ardop_tests
     frame_encoder_tests.cpp
     main.cpp
     modulator_tests.cpp
+    receive_trace_tests.cpp
     rs_decoder_tests.cpp
     vb_tests.cpp
     version_tests.cpp

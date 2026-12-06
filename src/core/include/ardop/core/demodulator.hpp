@@ -1,0 +1,166 @@
+// The receive front end of DemodulateDecode12K.vb (ARDOP_Win 1.0.2.9):
+// leader search and tuning, the NCO mixer and 2000 Hz frequency-sampling
+// filter, symbol framing, frame sync and the 4FSK frame type.  The frame
+// body demodulators build on this.
+//
+// One Demodulator is one objDemod: its filter state, NCO phase and leader
+// search history persist for its lifetime exactly as upstream's instance
+// fields and Static locals do.  Upstream reads the wall clock (`Now`) in two
+// places; here it comes from an injected Clock so tests are deterministic.
+//
+// Bit-exact with upstream on the vectors in tests/vectors/ardop_win_trace:
+// every Double stored into an Integer rounds ties-to-even through ardop::vb.
+#pragma once
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <span>
+#include <vector>
+
+namespace ardop::core {
+
+struct GoertzelBin {
+    double real = 0;
+    double imag = 0;
+};
+
+/// GoertzelRealImag: bin m (need not be an integer) of samples[ptr, ptr + n),
+/// scaled by 2 / n.  Zero if the range is not inside `samples`.
+[[nodiscard]] GoertzelBin goertzel(std::span<const std::int32_t> samples, int ptr, int n, double m) noexcept;
+
+/// The Hamming window GoertzelRealImagHamming applies (0.54 - 0.46 cos).
+[[nodiscard]] std::vector<double> hammingWindow(int n);
+
+/// GoertzelRealImagHamming with a window from hammingWindow(n).  Zero if
+/// n <= 1 or the range is not inside `samples`.
+[[nodiscard]] GoertzelBin goertzelWindowed(std::span<const std::int32_t> samples, int ptr, int n, double m,
+                                           std::span<const double> window) noexcept;
+
+/// SpectralPeakLocator: interpolated peak position (bins, relative to the
+/// centre) from three adjacent Hamming-windowed bins; `centreMag` receives
+/// the centre bin's magnitude.
+[[nodiscard]] double spectralPeakLocator(GoertzelBin below, GoertzelBin centre, GoertzelBin above,
+                                         double& centreMag) noexcept;
+
+/// The quality Main.Update4FSKConstellation computes from 4FSK tone
+/// magnitudes (4 per symbol), 0-100.  -1 where upstream leaves the quality
+/// unchanged (fewer than 40 magnitudes, or not a multiple of 4).
+[[nodiscard]] int fsk4Quality(std::span<const std::int32_t> toneMags) noexcept;
+
+/// The MCB settings the receive front end reads.
+struct ReceiveSettings {
+    int tuningRange = 100;  // MCB.TuningRange (Hz)
+    int squelch = 5;        // MCB.Squelch
+    bool slowCpu = false;   // MCB.SlowCPU
+};
+
+/// The protocol state MinimalDistanceFrameType consults.
+struct FrameTypeContext {
+    bool issOrIdle = false;             // ProtocolState ISS or IDLE: only the ISS frame types are valid
+    bool pending = false;               // objProtocol.Pending
+    bool connected = false;             // objProtocol.Connected
+    std::uint8_t sessionId = 0xFF;      // stcConnection.bytSessionID
+    std::uint8_t pendingSessionId = 0;  // objProtocol.PendingSessionID
+    std::uint8_t lastArqSessionId = 0;  // objProtocol.bytLastARQSessionID
+    bool awaitingConAck = false;        // IRS waiting for the caller's ConAck: data types are not candidates
+};
+
+struct FrameTypeDecision {
+    int frameType = -1;            // -1: no type close enough
+    bool refreshesTuning = false;  // upstream records a good decode (narrow leader search for 20 s)
+};
+
+/// MinimalDistanceFrameType on the 40 tone magnitudes of the frame type's 10
+/// symbols, with the session ID Acquire4FSKFrameType picks for `context`.
+/// Includes the classic fixes docs/PORTING.md lists as adopted.
+[[nodiscard]] FrameTypeDecision minimalDistanceFrameType(std::span<const std::int32_t, 40> toneMags,
+                                                         const FrameTypeContext& context);
+
+class Demodulator {
+public:
+    using Clock = std::function<std::chrono::steady_clock::time_point()>;
+
+    /// `leaderTemplate` is Modulator's int50BaudTwoToneLeaderTemplate.
+    explicit Demodulator(std::span<const std::int32_t, 240> leaderTemplate, ReceiveSettings settings = {},
+                         Clock clock = {});
+
+    ReceiveSettings& settings() noexcept { return settings_; }
+
+    /// SearchFor2ToneLeader3.  On success returns true with offsetHz and
+    /// snDb set and ptr unchanged; otherwise advances ptr (by a symbol or
+    /// two) or leaves it where fewer than 1200 samples remain.  offsetHz is
+    /// upstream's global dblOffsetHz and may change on a failed search too.
+    bool searchForLeader(std::span<const std::int32_t> samples, int& ptr, double& offsetHz, int& snDb);
+
+    /// MixNCOFilter: mixes samples[readPtr..] with the NCO at 3000 + offsetHz,
+    /// filters it and appends it to filteredMixedSamples(); then empties
+    /// `samples` and sets readPtr to 0.  An out-of-range readPtr empties
+    /// them without mixing.
+    void mixNcoFilter(std::vector<std::int32_t>& samples, int& readPtr, double offsetHz);
+
+    /// InitializeMixedSamples (less the round-trip measurement the protocol
+    /// takes from it).
+    void initializeMixedSamples();
+    /// ClearAllMixedSamples.
+    void clearAllMixedSamples();
+
+    /// Acquire2ToneLeaderSymbolFraming.
+    bool acquireSymbolFraming();
+    /// AcquireFrameSyncRSB.
+    bool acquireFrameSync();
+    /// Acquire4FSKFrameType: the frame type, -1 when no type is close enough,
+    /// -2 when fewer than 10 symbols are buffered.  The caller sends
+    /// "PENDING" to the host for types 0x31-0x38 and 0x3E, as upstream does
+    /// here.
+    int acquireFrameType(const FrameTypeContext& context, double offsetHz);
+
+    /// LastGoodTypeDecode = Now - 30 s: the next leader search scans the
+    /// whole tuning range.
+    void forceCoarseSearch();
+
+    [[nodiscard]] const std::vector<std::int32_t>& filteredMixedSamples() const noexcept { return filtered_; }
+    [[nodiscard]] int mfsReadPtr() const noexcept { return mfsReadPtr_; }
+    [[nodiscard]] int leaderReceivedMs() const noexcept { return leaderRcvdMs_; }
+    [[nodiscard]] int lastReceivedFrameQuality() const noexcept { return lastRcvdFrameQuality_; }
+    [[nodiscard]] int remoteLeaderMeasureMs() const noexcept { return rmtLeaderMeasureMs_; }
+    [[nodiscard]] bool leaderDetected() const noexcept { return leaderDetected_; }
+    [[nodiscard]] double offsetAtLastGoodDecode() const noexcept { return offsetLastGoodDecode_; }
+
+private:
+    using TimePoint = std::chrono::steady_clock::time_point;
+
+    void fsMixFilter2000Hz(std::span<const std::int32_t> mixed);
+    std::vector<std::int32_t> filter75Hz(int samplesToFilter);
+    int envelopeCorrelator();
+    bool demodFrameType4Fsk(int ptr, std::array<std::int32_t, 40>& toneMags) const;
+    void advanceAfterMiss(int& ptr) const { ptr += settings_.slowCpu ? 480 : 240; }
+
+    std::array<std::int32_t, 240> leaderTemplate_{};
+    ReceiveSettings settings_;
+    Clock clock_;
+
+    // Instance fields.
+    std::vector<std::int32_t> filtered_;  // intFilteredMixedSamples
+    std::array<std::int32_t, 120> priorMixed_{};
+    int mfsReadPtr_ = 0;
+    int leaderRcvdMs_ = 1000;
+    int lastRcvdFrameQuality_ = 0;
+    int rmtLeaderMeasureMs_ = 0;
+    bool leaderDetected_ = false;
+    double ncoPhase_ = 0;  // never reset
+    TimePoint lastGoodFrameTypeDecode_;
+    TimePoint startRmtLeaderMeasure_;
+    double offsetLastGoodDecode_ = 0;  // global dblOffsetLastGoodDecode
+    std::vector<double> hamming_;      // dblHammingWindow
+
+    // Static locals (per instance in VB).
+    double priorFineOffset_ = 1000;  // SearchFor2ToneLeader3
+    struct MixFilter {               // FSMixFilter2000Hz
+        double zin = 0, zin1 = 0, zin2 = 0, zcomb = 0;
+        std::array<double, 27> coef{}, zout0{}, zout1{}, zout2{};
+    } mix_;
+};
+
+}  // namespace ardop::core

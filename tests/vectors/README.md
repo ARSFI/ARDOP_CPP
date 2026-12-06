@@ -89,7 +89,9 @@ global receive state carried over between files. With it fixed,
 `ardop_win` is unchanged, `ardop_win_noisy/16QAM_200_100_E_SNp15` now
 detects a different frame type and fails, and two `ardop_win_channel`
 sidecars (`4PSK_200_100_E_combined`, `ConReq500M_combined`) lost a spurious
-second frame.
+second frame. The `net35` x86 harness on Windows (2026-12-06) records the same
+events except the last bits of `offsetBits` (291 of 300 leaders, at most
+2.2e-13 Hz; see docs/PORTING.md), so offsets are compared with a tolerance.
 
 ## `ardop_win_encoder/` (recorded 2026-12-06)
 
