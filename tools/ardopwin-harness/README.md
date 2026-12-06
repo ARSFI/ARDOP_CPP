@@ -58,7 +58,9 @@ have to avoid handing wrong data to the host. The output is deterministic.
   (on Apple Silicon).
 - `net35` (x86): the runtime 1.0.2.9 shipped on (.NET Framework 3.5,
   32-bit, legacy x87 JIT). Windows only; needs the ".NET Framework 3.5"
-  Windows feature. Run there to confirm the vectors bit-for-bit:
+  Windows feature (no SDK is needed there: build on any machine and copy
+  `bin/Release/net35`). On 2026-12-06 it reproduced every vector
+  bit-for-bit. To repeat the check:
 
   ```bat
   dotnet build -c Release

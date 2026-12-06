@@ -45,5 +45,9 @@ Cross-checks on 2026-12-06:
   matching SwiftARDOP's note that upstream's 600-baud timing puts ardopcf's
   long 600-baud frames at the RS limit.
 
-Still to do: confirm the samples on Windows under the shipped runtime
-(.NET Framework 3.5 x86, harness target `net35`).
+Confirmed on Windows on 2026-12-06 under the runtime 1.0.2.9 shipped on:
+the `net35` x86 harness on .NET Framework CLR 2.0.50727.9179 (Windows 10
+22H2, WOW64) regenerated all 137 vectors **bit-identically** (WAVs and every
+`expected` value, the RS outcomes and quality figures included) and decoded
+the 10 `ardopcf` captures exactly as the .NET 10 build does. The `source`
+field still names the .NET 10 run that produced the files.
