@@ -10,6 +10,8 @@
 '   generate-noisy <outdir>             frames with upstream's pink noise
 '                                       around each decode threshold
 '                                       (Noisy.vb)
+'   trace <out.json> <file.wav>...      the receive path stage by stage
+'                                       (Trace.vb)
 '   rs-table <out.json>                 ReedSoloman8.RSDecode on corrupted
 '                                       codewords (RsTable.vb)
 '   encode-table <out.json>             ARDOP_Win's byte encoders on edge
@@ -84,6 +86,9 @@ Module Program
                 Case "generate-noisy"
                     If args.Length < 2 Then Return Usage()
                     Return Noisy.GenerateNoisy(args(1), 240)
+                Case "trace"
+                    If args.Length < 3 Then Return Usage()
+                    Return Trace.Run(args(1), args.Skip(2), 240)
                 Case "rs-table"
                     If args.Length < 2 Then Return Usage()
                     Return RsTable.Write(args(1), UpstreamCommit(), RuntimeDescription())
@@ -105,6 +110,7 @@ Module Program
         Console.Error.WriteLine("       ardopwin-harness generate-noisy <outdir>")
         Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness rs-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness trace <out.json> <file.wav>...")
         Return 2
     End Function
 
@@ -140,6 +146,10 @@ Module Program
     Friend Function NewTnc(leaderMs As Integer) As ARDOP_Win1.Main
         ApplyDefaults(leaderMs)
         queTNCStatus.Clear()
+        ' The receive state is a global (Globals.State).  A fresh ARDOP_Win
+        ' process starts searching for a leader; without this reset each run
+        ' would start wherever the previous one stopped.
+        State = ReceiveState.SearchingForLeader
         Dim tnc As New ARDOP_Win1.Main()
         stcConnection.bytSessionID = UnconnectedSessionID
         Return tnc
@@ -466,7 +476,7 @@ Module Program
         End Using
     End Sub
 
-    Private Function ReadWav(path As String) As Int32()
+    Friend Function ReadWav(path As String) As Int32()
         Dim b = File.ReadAllBytes(path)
         If b.Length < 12 OrElse Encoding.ASCII.GetString(b, 0, 4) <> "RIFF" Then Throw New InvalidDataException(path & ": not a WAV file")
         Dim offset = 12

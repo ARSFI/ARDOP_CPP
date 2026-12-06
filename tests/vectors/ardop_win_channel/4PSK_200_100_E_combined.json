@@ -32,7 +32,7 @@
   "recorded": "2026-12-06",
   "expected": {
     "decodeOK": true,
-    "frames": 2,
+    "frames": 1,
     "statusText": "4PSK.200.100.E",
     "quality": 80,
     "lastRcvdFrameQuality": 80,

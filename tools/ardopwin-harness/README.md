@@ -72,6 +72,23 @@ name, accept/reject, quality, `lastRcvdFrameQuality`, status text and host
 data. `tools/vectors/make_channel_vectors.py` uses it to record the
 expected results of the `ardop_win_channel` vectors.
 
+`trace` (Harness/Trace.vb) replays the receive half of
+`ProcessNewSamples` on upstream's own `DemodulateDecode12K` routines and
+records each stage (leader, symbol sync, frame sync, frame type, decode)
+with read pointers, the offset as IEEE bits and a SHA-256 of the filtered
+mixed samples, so a port can be checked one stage at a time. It exits
+non-zero if the replay and `ProcessNewSamples` disagree on any file:
+
+```bash
+dotnet bin/Release/net10.0/ardopwin-harness.dll trace ../../tests/vectors/ardop_win_trace/receive_trace.json \
+  ../../tests/vectors/ardop_win/*.wav ../../tests/vectors/ardop_win_noisy/*.wav ../../tests/vectors/ardop_win_channel/*.wav
+```
+
+Each decode starts from a fresh `Main` with the global receive state
+(`Globals.State`) reset to SearchingForLeader, as a new ARDOP_Win process
+starts. Before 2026-12-06 the harness left `State` where the previous file
+stopped; three impaired sidecars changed when that was fixed.
+
 `ARDOP_HARNESS_LOG=1` echoes upstream's debug and exception log to stderr.
 
 ## Targets

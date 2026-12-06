@@ -50,6 +50,25 @@ word per configuration, and two rejected lengths. Each case has `t`,
 Past t the decoder sometimes reports success with a wrong message; a port
 must reproduce those too, since the CRC is what catches them.
 
+## Receive trace (`tests/vectors/ardop_win_trace/receive_trace.json`)
+
+`ardopwin-harness trace` over every `ardop_win`, `ardop_win_noisy` and
+`ardop_win_channel` WAV (297 files). Per file, `events` in order, each with
+`block` (0-based 1024-sample capture block, counting 0.5 s of leading
+silence) and `event`:
+- `leader`: `rptr`, `offsetBits` (dblOffsetHz as IEEE-754 hex), `snDb`;
+- `symbolSync`: `ok`, `mfsReadPtr`, `filteredLength`, `filteredSha`;
+- `frameSync`: `mfsReadPtr`, `leaderRcvdMs`, `filteredLength`, `filteredSha`;
+- `frameSyncTimeout`: `mfsReadPtr`;
+- `frameType`: `frameType` (-1 = none), `mfsReadPtr`, `filteredLength`,
+  `filteredSha`, `lastRcvdFrameQuality`;
+- `decode`: `mfsReadPtr`, `filteredLength`, `filteredSha` (before
+  DecodeFrame), `ok`, `dataHex`, `lastRcvdFrameQuality`.
+
+`filteredSha` is SHA-256 of intFilteredMixedSamples as Int32 little-endian.
+A port matches a stage when every field matches; the hash pins the whole
+mixer/filter output, not only the decision.
+
 ## Encoder table (`tests/vectors/ardop_win_encoder/encoder_cases.json`)
 
 `ardopwin-harness encode-table` runs ARDOP_Win's byte encoders, with no

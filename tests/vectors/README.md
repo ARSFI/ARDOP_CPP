@@ -79,6 +79,18 @@ unmodified sources (`ardopwin-harness rs-table`, 800 KB; see
 docs/VECTORS.md). 35 are miscorrections past t that upstream reports as
 corrected.
 
+## `ardop_win_trace/` (recorded 2026-12-06)
+
+`receive_trace.json`: ARDOP_Win's receive path stage by stage on all 297
+WAVs above (`ardopwin-harness trace`, 480 KB; see docs/VECTORS.md): 300
+leaders, 299 frame syncs, 284 decodes. The replay agrees with
+`ProcessNewSamples` on every file. Recording it exposed a harness bug: the
+global receive state carried over between files. With it fixed,
+`ardop_win` is unchanged, `ardop_win_noisy/16QAM_200_100_E_SNp15` now
+detects a different frame type and fails, and two `ardop_win_channel`
+sidecars (`4PSK_200_100_E_combined`, `ConReq500M_combined`) lost a spurious
+second frame.
+
 ## `ardop_win_encoder/` (recorded 2026-12-06)
 
 `encoder_cases.json`: 1726 byte-level encoder cases from the same unmodified

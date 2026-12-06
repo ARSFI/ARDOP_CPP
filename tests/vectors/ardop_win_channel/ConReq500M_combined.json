@@ -30,7 +30,7 @@
   "recorded": "2026-12-06",
   "expected": {
     "decodeOK": true,
-    "frames": 2,
+    "frames": 1,
     "statusText": "ConReq500M W1AW>K1ABC",
     "quality": 95,
     "lastRcvdFrameQuality": 95,
