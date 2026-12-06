@@ -1,0 +1,14 @@
+# ardop_core - DSP and framing (upstream: DemodulateDecode12K.vb,
+# EncodeModulate.vb, FrameInfo.vb, ReedSoloman8.vb, FFT.vb, Globals.vb).
+# Pure and deterministic: no I/O, no threads, no allocation after init.
+
+add_library(ardop_core
+    version.cpp)
+add_library(ardop::core ALIAS ardop_core)
+
+target_include_directories(ardop_core
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${ARDOP_GENERATED_INCLUDE_DIR}")
+target_link_libraries(ardop_core PRIVATE ardop::options)
+target_compile_features(ardop_core PUBLIC cxx_std_23)

@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (MSVC x64)
+            os: windows-latest
+            preset: ci
+          - name: macOS (universal)
+            os: macos-latest
+            preset: macos-universal
+          - name: Linux (GCC 14)
+            os: ubuntu-24.04
+            preset: ci
+            cc: gcc-14
+            cxx: g++-14
+          - name: Linux (Clang 18)
+            os: ubuntu-24.04
+            preset: ci
+            cc: clang-18
+            cxx: clang++-18
+          - name: Linux (ASan + UBSan)
+            os: ubuntu-24.04
+            preset: asan
+            cc: clang-18
+            cxx: clang++-18
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} --parallel
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}

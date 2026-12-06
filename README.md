@@ -1,0 +1,42 @@
+# ardop – cross-platform ARDOP TNC (C++)
+
+A C++ port of ARSFI's ARDOP_Win TNC for Windows, macOS and Linux, with a
+Qt 6 GUI and a headless mode. Hosts (Winlink Express, Pat, MacWinlink)
+connect over the standard ARDOP TCP host interface. Downloads are to be
+hosted on winlink.org.
+
+- **Upstream spec:** ARDOP_Win **1.0.2.9** (ARSFI/ARDOP `bc11cb3`), classic
+  modes only. OFDM/LDPC/Burst waits until upstream freezes them.
+- **Status:** milestone **M0** (scaffolding). It builds and tests, but there
+  is no modem yet. See [docs/PORTING.md](docs/PORTING.md).
+
+## Build
+
+Requires CMake ≥ 3.25 and a C++23 compiler: MSVC 2022 17.10+, GCC 14+,
+Clang 18+ or Apple clang 16+ (Xcode 16+).
+
+```bash
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
+```
+
+Other presets: `release`, `ci` (warnings as errors), `macos-universal`,
+`asan`, `tsan`. The first configure downloads doctest (tests only, pinned by
+SHA-256).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/core` | DSP and framing; pure, deterministic. `vb.hpp` holds VB.NET numeric semantics. |
+| `src/protocol` | ARQ, FEC, busy detection (M3) |
+| `src/host` | Host command interpreter and TCP interface (M4) |
+| `src/audio` | `AudioPort` interface; miniaudio backend (M4) |
+| `apps/ardop-tnc` | Headless TNC |
+| `apps/ardop-gui` | Qt 6 GUI (M5) |
+| `tests` | doctest unit and vector tests; `tests/vectors` is the shared corpus ([format](docs/VECTORS.md)) |
+| `tools` | `upstream_triage.py` |
+| `docs` | Porting log and vector format |
+
+Planning documents: `~/Developer/ARDOP/ardop-cpp-plan/`.

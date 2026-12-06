@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(ardop
+    VERSION 0.1.0
+    DESCRIPTION "Cross-platform ARDOP TNC (C++ port of ARSFI ARDOP_Win)"
+    LANGUAGES CXX)
+
+# Upstream spec this port follows: ARSFI/ARDOP ARDOP_Win, classic baseline.
+set(ARDOP_UPSTREAM_VERSION "1.0.2.9")
+set(ARDOP_UPSTREAM_COMMIT  "bc11cb3")
+
+option(ARDOP_BUILD_TESTS          "Build unit and vector tests"                    ${PROJECT_IS_TOP_LEVEL})
+option(ARDOP_BUILD_APPS           "Build the headless TNC"                         ${PROJECT_IS_TOP_LEVEL})
+option(ARDOP_BUILD_GUI            "Build the Qt 6 GUI (needs Qt 6; milestone M5)"  OFF)
+option(ARDOP_WARNINGS_AS_ERRORS   "Treat compiler warnings as errors"              OFF)
+set(ARDOP_SANITIZERS "" CACHE STRING "Sanitizers for GCC/Clang, e.g. address;undefined or thread")
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(ArdopCompilerOptions)
+include(ArdopVersion)
+
+# Layering: core <- protocol <- host; audio is separate and is the only
+# module that touches hardware.  Each module has its own include root so a
+# lower module cannot include a higher one's headers.
+add_subdirectory(src/core)
+add_subdirectory(src/protocol)
+add_subdirectory(src/host)
+add_subdirectory(src/audio)
+
+if(ARDOP_BUILD_APPS)
+    add_subdirectory(apps/ardop-tnc)
+endif()
+if(ARDOP_BUILD_GUI)
+    add_subdirectory(apps/ardop-gui)
+endif()
+
+if(ARDOP_BUILD_TESTS)
+    enable_testing()
+    include(ArdopDependencies)
+    add_subdirectory(tests)
+endif()

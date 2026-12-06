@@ -1,0 +1,15 @@
+add_executable(ardop_tests
+    main.cpp
+    vb_tests.cpp
+    version_tests.cpp
+    vector_corpus_tests.cpp)
+target_link_libraries(ardop_tests PRIVATE ardop::core ardop::audio ardop::options doctest::doctest)
+target_compile_definitions(ardop_tests PRIVATE
+    ARDOP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vectors")
+
+include("${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake" OPTIONAL RESULT_VARIABLE _ardop_doctest_cmake)
+if(_ardop_doctest_cmake)
+    doctest_discover_tests(ardop_tests)
+else()
+    add_test(NAME ardop_tests COMMAND ardop_tests)
+endif()
