@@ -291,6 +291,40 @@ under flutter (10 Hz spread) neither receiver decodes anything even
 without noise — a classic-ARDOP limit that upstream's experimental
 high-latitude work addresses.
 
+### The C++ port (`ardop-thresholds`, 2026-12-06)
+
+`tools/channel/thresholds.*` repeats SwiftARDOP's measurement in-process:
+the same 50 frames (C++ transmissions, 240 ms leader, data frames on FEC
+session 0xFF, control frames on session 0x5A), the same channel (`apply`,
+Channel.vb pink noise, seeds 1-5), the same criterion, decoded by the C++
+receiver (ARDOP_Win's, stage for stage). The whole sweep takes about 5 s
+on 12 cores (`build/release/tools/channel/ardop-thresholds`; `--counts`
+shows every step, `--offset`/`--ppm`/`--fading` add impairments,
+`--phase-ramp-fix` turns on `ReceiveSettings::phaseRampFix`).
+
+| Frames | ardop-cpp | SwiftARDOP RX |
+|---|---|---|
+| Control frames | −8 dB (ConReq500M −6) | −8 dB (ConReq500M −6) |
+| 4FSK.200.50S | −6 dB | −6 / −8 dB |
+| 4FSK.500.100S, 4FSK.500.100 | −4 dB | −4 dB |
+| 4PSK.200.100 / 4PSK.200.100S | −4 dB (100S.O −2) | −4 dB |
+| 8PSK.200 / 16QAM.200 | +2 / +4 dB | +2 / +2 dB |
+| 4PSK.500 / 8PSK.500 / 16QAM.500 | 0 / +6 / +8 dB | 0 / +6 / +8 dB |
+| 4PSK.1000 / 8PSK.1000 / 16QAM.1000 | +4 / +10 / +10–12 dB | +4 / +10 / +12–14 dB |
+| 4PSK.2000 / 8PSK.2000 / 16QAM.2000 | +8 / +14 / +16 dB | +6–8 / +14–16 / +16–18 dB |
+| 4FSK.2000.600 / 600S | +4–8 / +6, 600S.E +26 dB | +8 dB (with `refine600BaudTiming`) |
+
+Every frame but 600 baud is within 2 dB (the M3 criterion); −90 Hz and
++150 ppm move none more than one step.  600 baud is not comparable:
+SwiftARDOP's figure relies on its own timing refinement (its PORTING.md
+deviation `refine600BaudTiming`; +14 dB for 600 and +30 dB for 600S
+without it).  The port keeps ARDOP_Win's framing, which loses 1–3 tries
+in 10 at every S:N up to +30 dB (the non-monotonic receiver above), so a
+single failed step resets the threshold: open decision 11 in the plan.
+CI runs the edge of the criterion for nine representative frames
+(`tests/threshold_tests.cpp`); `.github/workflows/thresholds.yml` runs the
+whole sweep nightly.
+
 ## Classic-path fixes in the experimental tree (triage)
 
 Phil's experimental commits (`8f6ebc5`…`48f2ae5`) also fix bugs in the
@@ -310,7 +344,7 @@ only a weak keyword match, were reviewed by hand:
 |---|---|
 | 2026-10-10 IRS: initialise data modes before queuing the ACK to the caller's ConAck | **Adopted** |
 | 2026-10-18 `MinimalDistanceFrameType` non-matching branches use the winning distances | **Adopted**, and extended to the pending branch, which still has the bug at `48f2ae5` |
-| 2026-10-10 `CorrectPhaseForTuningOffset` ramp tests the count of usable symbols, not the signed sum (negative drift was never ramp-corrected) | **Deferred** (was Adopted): implemented behind `ReceiveSettings::phaseRampFix`, off.  On the trace (2026-12-06) it turns `ardop_win_noisy/16QAM_200_100_E_SNp2`, which ARDOP_Win decodes, into a failure and changes the quality of `ardop_win_channel/4PSK_1000_100_E_fading_flutter` (70, a failure either way); nothing else changes.  One noise realisation decides nothing, so 1.0.2.9 stays the default until a seed sweep at the PSK/16QAM thresholds shows the fix helps. |
+| 2026-10-10 `CorrectPhaseForTuningOffset` ramp tests the count of usable symbols, not the signed sum (negative drift was never ramp-corrected) | **Deferred** (was Adopted): implemented behind `ReceiveSettings::phaseRampFix`, off.  On the trace (2026-12-06) it turns `ardop_win_noisy/16QAM_200_100_E_SNp2`, which ARDOP_Win decodes, into a failure and changes the quality of `ardop_win_channel/4PSK_1000_100_E_fading_flutter` (70, a failure either way); nothing else changes.  One noise realisation decides nothing, so a seed sweep followed (`ardop-thresholds --phase-ramp-fix`, 2026-12-06: ten PSK/16QAM frames, 20 seeds, 0/+60/−90 Hz, about 31,000 tries): no threshold moves and no frame gains or loses more than one decode, so 1.0.2.9 stays the default. |
 | 2026-10-26 Pending: a single disagreeing header copy cannot yield ConRejBusy/ConRejBW (a ConAck misread as BUSY ended a call) | **Adopted** |
 | 2026-10-27 Awaiting the ConAck: data frame types are not frame-type candidates | **Adopted** |
 | 2026-10-30/31 Ending an active session (DISC or OFFLINE) always purges a non-empty outbound queue (LISTEN and other paths left old data to send on the next call) | **Adopted** |
