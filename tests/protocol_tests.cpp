@@ -398,6 +398,27 @@ TEST_CASE("Modem: a playback-device failure drops the frame waiting to be repeat
     }
 }
 
+// Review 2026-12-07 P4: the Send menu's gate (MainPoll enables
+// SendIDToolStripMenuItem in DISC with nothing playing), which the GUI's
+// actions test again on the engine thread.
+TEST_CASE("Modem: the Send menu is open only in DISC with nothing playing") {
+    Settings s;
+    s.protocolMode = ProtocolMode::arq;
+    Rig rig(s);
+    auto& m = rig.modem;
+    CHECK(m.sendMenuEnabled());
+    m.sendTwoToneTest();
+    CHECK_FALSE(m.sendMenuEnabled());  // playing
+    rig.finishPlayback();
+    CHECK(m.sendMenuEnabled());
+    for (const auto state : {ProtocolState::irs, ProtocolState::iss, ProtocolState::idle, ProtocolState::irsToIss,
+                             ProtocolState::fecSend, ProtocolState::fecRcv, ProtocolState::offline}) {
+        m.setProtocolState(state);
+        CAPTURE(hostName(state));
+        CHECK_FALSE(m.sendMenuEnabled());
+    }
+}
+
 TEST_CASE("Modem ARQ timeouts and the final ID") {
     Settings s;
     s.callsign = "W1AW";

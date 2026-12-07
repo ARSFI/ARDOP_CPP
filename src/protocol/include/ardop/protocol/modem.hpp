@@ -181,6 +181,11 @@ public:
     void keyPtt(bool keyed);
 
     [[nodiscard]] bool soundIsPlaying() const noexcept { return soundStreamPlay_ && !playbackDone_; }
+    /// MainPoll's gate for the Send menu (ID frame, two-tone test, CW ID):
+    /// DISC with nothing playing.  The GUI enables the menu from display
+    /// state, which trails the engine, so each action tests it again where
+    /// it runs (review 2026-12-07 P4).
+    [[nodiscard]] bool sendMenuEnabled() const noexcept { return state_ == ProtocolState::disc && !soundIsPlaying(); }
     [[nodiscard]] bool framePending() const noexcept { return framePending_; }
     [[nodiscard]] bool pttKeyed() const noexcept { return lastPtt_; }
     /// strLastWavStream: the name of the prepared frame.
