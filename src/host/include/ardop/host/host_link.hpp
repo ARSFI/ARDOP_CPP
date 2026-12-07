@@ -34,14 +34,20 @@ class CommandFramer {
 public:
     using Line = std::function<void(std::string_view)>;
     explicit CommandFramer(Line line) : line_(std::move(line)) {}
+    /// The handler may reset the framer (the host is dropped): the rest of
+    /// `bytes` is then discarded with it.
     void feed(std::span<const std::uint8_t> bytes);
-    void reset() noexcept { buffer_.clear(); }
+    void reset() noexcept {
+        buffer_.clear();
+        ++resets_;
+    }
     /// Bytes held waiting for a CR.
     [[nodiscard]] std::size_t pending() const noexcept { return buffer_.size(); }
 
 private:
     Line line_;
     std::string buffer_;
+    unsigned resets_ = 0;
 };
 
 /// objTCPIPData_OnDataIn: collects bytes and yields each counted block.
@@ -51,13 +57,18 @@ class DataFramer {
 public:
     using Block = std::function<void(std::span<const std::uint8_t>)>;
     explicit DataFramer(Block block) : block_(std::move(block)) {}
+    /// As CommandFramer::feed: a reset from the handler discards the rest.
     void feed(std::span<const std::uint8_t> bytes);
-    void reset() noexcept { buffer_.clear(); }
+    void reset() noexcept {
+        buffer_.clear();
+        ++resets_;
+    }
     [[nodiscard]] std::size_t pending() const noexcept { return buffer_.size(); }
 
 private:
     Block block_;
     std::vector<std::uint8_t> buffer_;
+    unsigned resets_ = 0;
 };
 
 /// Where the framed bytes go: the transport (TcpHostServer, or a test).

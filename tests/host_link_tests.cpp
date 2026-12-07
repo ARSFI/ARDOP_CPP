@@ -103,6 +103,42 @@ TEST_CASE("Host link: an empty block waits for a following byte, as upstream's L
     CHECK(last == 1);
 }
 
+// Review 2026-12-07 I3: TcpHostServer drops the host (and resets both
+// framers) from inside a callback when a reply cannot be written.  The
+// framer must stop there: the rest of that read came from the dropped host.
+TEST_CASE("Host link: a framer reset from its own callback stops there") {
+    SUBCASE("data") {
+        std::vector<std::string> blocks;
+        DataFramer* self = nullptr;
+        DataFramer f([&](std::span<const std::uint8_t> b) {
+            blocks.emplace_back(b.begin(), b.end());
+            if (blocks.size() == 1) self->reset();  // what dropHost() does
+        });
+        self = &f;
+        const std::vector<std::uint8_t> in = {0, 4, 'A', 'A', 'A', 'A', 0, 4, 'B', 'B', 'B', 'B', 0, 1};
+        f.feed(in);
+        CHECK(blocks == std::vector<std::string>{"AAAA"});
+        CHECK(f.pending() == 0);
+        const std::vector<std::uint8_t> next = {0, 2, 'O', 'K'};  // the next host
+        f.feed(next);
+        CHECK(blocks == std::vector<std::string>{"AAAA", "OK"});
+    }
+    SUBCASE("commands") {
+        std::vector<std::string> lines;
+        CommandFramer* self = nullptr;
+        CommandFramer f([&](std::string_view l) {
+            lines.emplace_back(l);
+            if (lines.size() == 1) self->reset();
+        });
+        self = &f;
+        f.feed(bytes("DATATOSEND 0\rLISTEN TRUE\rPART"));
+        CHECK(lines == std::vector<std::string>{"DATATOSEND 0"});
+        CHECK(f.pending() == 0);
+        f.feed(bytes("STATE\r"));
+        CHECK(lines == std::vector<std::string>{"DATATOSEND 0", "STATE"});
+    }
+}
+
 TEST_CASE("Host link: what goes to the host") {
     CHECK(text(commandBytes("  newstate disc ")) == "NEWSTATE DISC\r");
     const std::uint8_t data[] = {1, 2, 3};

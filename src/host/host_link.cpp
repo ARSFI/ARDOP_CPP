@@ -38,12 +38,14 @@ std::vector<std::uint8_t> dataBytes(std::string_view tag, std::span<const std::u
 }
 
 void CommandFramer::feed(std::span<const std::uint8_t> bytes) {
+    const auto resets = resets_;
     for (const auto b : bytes) {
         if (b == 0x0D) {
             // Copy first: the handler may feed or reset this framer.
             const std::string line = std::move(buffer_);
             buffer_.clear();
             line_(line);
+            if (resets_ != resets) return;  // the host was dropped: so is the rest
         } else if (b != 0) {  // GetString skips NULs
             buffer_.push_back(static_cast<char>(b));
         }
@@ -52,6 +54,7 @@ void CommandFramer::feed(std::span<const std::uint8_t> bytes) {
 
 void DataFramer::feed(std::span<const std::uint8_t> bytes) {
     buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
+    const auto resets = resets_;
     std::size_t start = 0;
     // Do While bytHostIBDataBuffer.Length > 2
     while (buffer_.size() - start > 2) {
@@ -61,6 +64,10 @@ void DataFramer::feed(std::span<const std::uint8_t> bytes) {
                                               buffer_.begin() + static_cast<std::ptrdiff_t>(start + 2 + count));
         start += 2 + count;
         block_(block);
+        // The handler reset the framer (TcpHostServer drops the host when a
+        // reply cannot be written): buffer_ is empty and the rest of the
+        // read went with the host (review 2026-12-07 I3).
+        if (resets_ != resets) return;
     }
     buffer_.erase(buffer_.begin(), buffer_.begin() + static_cast<std::ptrdiff_t>(start));
 }
