@@ -6,6 +6,7 @@ add_executable(ardop_tests
     protocol_tests.cpp
     fec_tests.cpp
     host_tests.cpp
+    host_link_tests.cpp
     arq_tests.cpp
     arq_conformance_tests.cpp
     arq_channel_tests.cpp
@@ -19,6 +20,9 @@ add_executable(ardop_tests
     version_tests.cpp
     vector_corpus_tests.cpp)
 target_link_libraries(ardop_tests PRIVATE ardop::core ardop::protocol ardop::host ardop::channel ardop::audio ardop::options doctest::doctest)
+if(WIN32)
+    target_link_libraries(ardop_tests PRIVATE ws2_32)  # support/tcp_client.hpp
+endif()
 target_compile_definitions(ardop_tests PRIVATE
     ARDOP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vectors"
     # Include the real standard headers instead of doctest's forward
