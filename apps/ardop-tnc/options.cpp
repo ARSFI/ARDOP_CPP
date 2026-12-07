@@ -157,6 +157,8 @@ std::string usage() {
            "                          (COM3, /dev/ttyUSB0); turns radio control on\n"
            "  --ptt-line rts|dtr|both the line(s) --ptt keys (default rts)\n"
            "  --log <file>            write the log there instead of stderr\n"
+           "  --write-wav <dir>       record what the TNC hears (rx-*.wav) and each frame\n"
+           "                          it sends (tx-*.wav), 12 kHz; ardop-decode reads them\n"
            "  --version, --help\n"
            "\n"
            "A device name matches on the part in parentheses, ignoring case, as\n"
@@ -246,6 +248,10 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
             const auto v = value(arg);
             if (!v) return std::nullopt;
             c.audioBackend = std::string(*v);
+        } else if (arg == "--write-wav") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            c.engine.wavDir = std::string(*v);
         } else if (arg == "--keep-listening") {
             c.engine.exitWhenHostLeaves = false;
         } else if (arg == "--log") {

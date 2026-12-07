@@ -44,6 +44,22 @@ ardopcf takes the ALSA names (`ardopA_tx`); ardop-tnc needs
 and lists them by description (`ARDOP A TX`). `pi-matrix.sh` expects the
 layout under `~/ardop-interop` that its header describes.
 
+## Looking at the audio
+
+`ardop-tnc --write-wav <dir>` records what the TNC hears (`rx-*.wav`, one
+per codec start) and every frame it sends (`tx-*-<n>-<frame>.wav`), at
+12 kHz; ardopcf's `-w`/`-T` do the same (`interop.py --cf-args -w`).
+`ardop-decode` runs any recording (any rate, first channel) through the
+receiver and prints each leader, frame type and decode:
+
+```bash
+build/debug/tools/decode/ardop-decode --session W1AW K1ABC --iss rx-20261207-130000.wav
+```
+
+Frames sent inside an ARQ session carry its session ID, so give the two
+calls (caller first) to find their types; `--iss` limits the types to those
+an ISS or IDLE station listens for.
+
 ## Results
 
 See `docs/INTEROP.md`.

@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
 
 #include "ardop/audio/paced_port.hpp"
+#include "ardop/audio/wav.hpp"
 #include "engine.hpp"
 #include "options.hpp"
 #include "support/fake_serial.hpp"
@@ -407,4 +409,56 @@ TEST_CASE("ardop-tnc: a sound device that stops, or goes quiet for 10 s, is rest
     run(1500ms);
     CHECK(port.starts == 3);
     CHECK(e.codecRunning());
+}
+
+TEST_CASE("ardop-tnc: --write-wav records what the TNC hears and each frame it sends") {
+    const auto dir = std::filesystem::temp_directory_path() / "ardop-tnc-wav-test";
+    std::filesystem::remove_all(dir);
+    std::string error;
+    auto c = tnc::parseCommandLine({"--write-wav", dir.string()}, error);
+    REQUIRE(c);
+    CHECK(c->engine.wavDir == dir.string());
+
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    audio::PacedAudioPort audio{[&] { return t; }};
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.exitWhenHostLeaves = false;
+    o.wavDir = dir.string();
+    tnc::Engine engine(o, audio, [&] { return t; });
+    REQUIRE_MESSAGE(engine.start(error), error);
+    ScriptedHost host;
+    REQUIRE(host.cmd.connect(engine.server().commandPort()));
+    REQUIRE(host.data.connect(engine.server().dataPort()));
+    const auto run = [&](const std::function<bool()>& done, std::chrono::milliseconds limit) {
+        for (const auto end = t + limit; t < end; t += 10ms) {
+            engine.service(0ms);
+            host.drain();
+            if (done()) return true;
+        }
+        return false;
+    };
+    REQUIRE(run([&] { return engine.codecRunning(); }, 2s));
+    host.send("MYCALL W1AW");
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT FALSE"); }, 10s));
+    engine.shutdown();  // closes the rx file
+
+    std::vector<std::string> rx, tx;
+    for (const auto& e : std::filesystem::directory_iterator(dir)) {
+        const auto name = e.path().filename().string();
+        (name.starts_with("rx-") ? rx : tx).push_back(e.path().string());
+    }
+    REQUIRE(rx.size() == 1);
+    REQUIRE(tx.size() == 1);
+    CHECK_MESSAGE(tx[0].find("-0001-IDFrame") != std::string::npos, tx[0]);
+    const auto sent = audio::readWav(tx[0]);
+    REQUIRE(sent);
+    CHECK(sent->sampleRate == 12000);
+    CHECK(sent->samples.size() > 6000);
+    const auto heard = audio::readWav(rx[0]);
+    REQUIRE(heard);
+    CHECK(heard->samples.size() > 12000);  // a second or more of (silent) capture
+    std::filesystem::remove_all(dir);
 }

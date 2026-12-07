@@ -1,7 +1,11 @@
 #include "engine.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
 
 namespace ardop::tnc {
 
@@ -85,6 +89,7 @@ void Engine::service(std::chrono::milliseconds wait) {
             const auto n = audio_.readCapture(captureBuffer_);
             if (n == 0) break;
             lastCapture_ = now;
+            rxWav_.write(std::span<const std::int16_t>(captureBuffer_).first(n));
             modem_.capture(std::span<const std::int16_t>(captureBuffer_).first(n));
             if (n < captureBuffer_.size()) break;
         }
@@ -136,6 +141,30 @@ bool Engine::initRadioPorts(std::string& fault) {
     return radio_.initPorts(ports, fault);
 }
 
+// rx-20261207-123456.wav, tx-20261207-123501-0007-DISC.wav (UTC).
+std::string Engine::wavPath(std::string_view kind, std::string_view label) {
+    const auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &t);
+#else
+    gmtime_r(&t, &tm);
+#endif
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tm);
+    std::string name = std::string(kind) + "-" + stamp;
+    if (kind == "tx") {
+        char n[8];
+        std::snprintf(n, sizeof n, "%04d", ++txWavCount_ % 10000);
+        name += std::string("-") + n;
+        std::string clean;
+        for (const char c : label.substr(0, label.find_first_of(" _")))
+            clean.push_back(std::isalnum(static_cast<unsigned char>(c)) || c == '.' ? c : '-');
+        if (!clean.empty()) name += "-" + clean;
+    }
+    return (std::filesystem::path(options_.wavDir) / (name + ".wav")).string();
+}
+
 // ---------------------------------------------------------------- codec
 
 bool Engine::startCodec(std::string& fault) {
@@ -153,6 +182,16 @@ bool Engine::startCodec(std::string& fault) {
     codecRunning_ = true;
     codecStartAt_.reset();
     lastCapture_ = clock_();
+    if (!options_.wavDir.empty()) {
+        std::string error;
+        std::error_code ec;
+        std::filesystem::create_directories(options_.wavDir, ec);
+        const auto path = wavPath("rx");
+        if (rxWav_.open(path, 12000, error))
+            log("Recording received audio to " + path);
+        else
+            log("--write-wav: " + error);
+    }
     if (onCodecStarted_) onCodecStarted_();
     modem_.codecStarted();
     return true;
@@ -161,6 +200,7 @@ bool Engine::startCodec(std::string& fault) {
 bool Engine::stopCodec(std::string& /*fault*/) {
     codecStartAt_.reset();
     audio_.stop();
+    rxWav_.close();
     codecRunning_ = false;
     modem_.codecStopped();
     return true;
@@ -175,6 +215,11 @@ bool Engine::Playback::play(std::span<const std::int16_t> samples) {
         return static_cast<std::int16_t>(std::lround(s * gain));
     });
     written_ = engine_.audio_.writePlayback(frame_);  // the end is detected in pump()
+    if (!engine_.options_.wavDir.empty()) {
+        std::string error;
+        if (!audio::writeWav(engine_.wavPath("tx", engine_.modem_.lastWaveName()), 12000, frame_, error))
+            engine_.log("--write-wav: " + error);
+    }
     active_ = true;
     return engine_.codecRunning_;
 }

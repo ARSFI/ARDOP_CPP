@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <cmath>
 #include <numbers>
 #include <thread>
@@ -13,6 +15,7 @@
 #include "ardop/audio/device_port.hpp"
 #include "ardop/audio/resampler.hpp"
 #include "ardop/audio/spsc_ring.hpp"
+#include "ardop/audio/wav.hpp"
 
 using namespace ardop::audio;
 
@@ -212,4 +215,52 @@ TEST_CASE("Audio: a named backend, and one that does not exist") {
     DevicePort null({.backend = "null", .periodMs = 10});
     CHECK_FALSE(null.captureNames().empty());
     CHECK(null.backendName() == "Null");
+}
+
+TEST_CASE("Audio: WAV files written as they grow, read back at any rate") {
+    const auto dir = std::filesystem::temp_directory_path() / "ardop-wav-test";
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "a.wav").string();
+    std::string error;
+    {
+        WavWriter w;
+        REQUIRE(w.open(path, 12000, error));
+        const std::vector<std::int16_t> a{1, -2, 3}, b{32767, -32768};
+        w.write(a);
+        w.write(b);
+    }  // the destructor fills in the sizes
+    auto wav = readWav(path);
+    REQUIRE_MESSAGE(wav, wav.error());
+    CHECK(wav->sampleRate == 12000);
+    CHECK(wav->channels == 1);
+    CHECK(wav->samples == std::vector<std::int16_t>{1, -2, 3, 32767, -32768});
+    CHECK(std::filesystem::file_size(path) == 44 + 10);
+
+    // A 48 kHz stereo recording: the first channel, converted to 12 kHz.
+    {
+        std::ofstream f(dir / "s.wav", std::ios::binary);
+        const auto put = [&](std::uint32_t v, int n) {
+            for (int i = 0; i < n; ++i) f.put(static_cast<char>((v >> (8 * i)) & 0xFF));
+        };
+        const std::uint32_t frames = 4800;
+        f.write("RIFF", 4);
+        put(36 + frames * 4, 4);
+        f.write("WAVEfmt ", 8);
+        put(16, 4); put(1, 2); put(2, 2); put(48000, 4); put(48000 * 4, 4); put(4, 2); put(16, 2);
+        f.write("data", 4);
+        put(frames * 4, 4);
+        const auto x = tone(1000, 48000, static_cast<int>(frames));
+        for (std::uint32_t i = 0; i < frames; ++i) {
+            put(static_cast<std::uint16_t>(toInt16(static_cast<double>(x[i]))), 2);
+            put(0x7FFF, 2);  // the second channel is ignored
+        }
+    }
+    wav = readWav((dir / "s.wav").string());
+    REQUIRE_MESSAGE(wav, wav.error());
+    CHECK(wav->channels == 2);
+    CHECK(wav->samples.size() == 4800);
+    const auto at12 = to12k(wav->samples, wav->sampleRate);
+    CHECK(std::abs(static_cast<double>(at12.size()) - 1200.0) <= 1.0);
+    CHECK_FALSE(readWav((dir / "missing.wav").string()));
+    std::filesystem::remove_all(dir);
 }

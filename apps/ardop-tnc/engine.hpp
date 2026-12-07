@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ardop/audio/audio_port.hpp"
+#include "ardop/audio/wav.hpp"
 #include "ardop/host/command_processor.hpp"
 #include "ardop/host/host_link.hpp"
 #include "ardop/host/tcp_server.hpp"
@@ -40,6 +41,10 @@ struct EngineOptions {
     std::chrono::milliseconds noSamplesRestart{10000};
     /// Opens the serial ports for RTS/DTR PTT; empty: the system's.
     rig::SerialOpener serialOpener;
+    /// Record to this directory (empty: off): what the modem hears, one
+    /// rx-<time>.wav per codec start, and each frame it sends,
+    /// tx-<time>-<n>-<frame>.wav (12 kHz mono, after the drive level).
+    std::string wavDir;
 };
 
 /// A line for the log: what, and the text.
@@ -124,6 +129,9 @@ private:
     bool running_ = true;
     bool codecRunning_ = false;
     std::vector<std::int16_t> captureBuffer_;
+    audio::WavWriter rxWav_;
+    int txWavCount_ = 0;
+    [[nodiscard]] std::string wavPath(std::string_view kind, std::string_view label = {});
 };
 
 }  // namespace ardop::tnc

@@ -35,6 +35,7 @@ add_subdirectory(src/rig)
 
 if(ARDOP_BUILD_APPS)
     add_subdirectory(apps/ardop-tnc)
+    add_subdirectory(tools/decode)
 endif()
 if(ARDOP_BUILD_GUI)
     add_subdirectory(apps/ardop-gui)
