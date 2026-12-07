@@ -34,7 +34,12 @@ set_target_properties(ardop-gui PROPERTIES
     MACOSX_BUNDLE_COPYRIGHT "Copyright 2014-2026 ARSFI and the ARDOP contributors. MIT licence."
     WIN32_EXECUTABLE TRUE)
 if(APPLE)
-    set_target_properties(ardop-gui PROPERTIES OUTPUT_NAME "ARDOP TNC")
+    # The installed bundle finds Qt in its own Frameworks folder (where
+    # macdeployqt copies it); not every macdeployqt rewrites the @rpath
+    # references itself (Qt 6.10.2's from Qt's installer does not).
+    set_target_properties(ardop-gui PROPERTIES
+        OUTPUT_NAME "ARDOP TNC"
+        INSTALL_RPATH "@executable_path/../Frameworks")
 endif()
 target_link_libraries(ardop-gui PRIVATE ardop::tnc_engine ardop::display ardop::core ardop::options Qt6::Widgets)
 
