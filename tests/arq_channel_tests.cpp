@@ -8,7 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -90,7 +90,8 @@ TEST_CASE("PING with one try is reported too (plan 05 item 10: every PingAck in 
     const auto it =
         std::ranges::find_if(l.a.host.commands, [](const std::string& c) { return c.starts_with("PINGACK "); });
     int sn = -99, q = -1;
-    REQUIRE(std::sscanf(it->c_str(), "PINGACK %d %d", &sn, &q) == 2);
+    std::istringstream fields(it->substr(8));  // "PINGACK sn q" (sscanf is C4996 on MSVC)
+    REQUIRE(static_cast<bool>(fields >> sn >> q));
     CHECK(sn > 20);  // a clean channel: PingAck's "> 20 dB"
     CHECK(q >= 80);
     CHECK(l.a.host.count(*it) == 1);
