@@ -59,3 +59,76 @@ jobs:
         run: cmake --build --preset ${{ matrix.preset }} --parallel
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
+
+  # The Qt GUI (apps/ardop-gui) on each OS, from Qt's own binaries (Ubuntu
+  # 24.04's Qt is 6.4; we need 6.5+).  Each job also starts the GUI
+  # offscreen with null audio and keeps a snapshot of the window and the
+  # setup form and the accessibility tree, to compare the platforms.
+  gui:
+    name: GUI ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            preset: ci
+            qt-arch: win64_msvc2022_64
+            exe: build/ci/apps/ardop-gui/Release/ardop-gui.exe
+          - name: macOS
+            os: macos-latest
+            preset: macos-universal
+            qt-arch: clang_64
+            exe: build/macos-universal/apps/ardop-gui/ardop-gui.app/Contents/MacOS/ardop-gui
+          - name: Linux
+            os: ubuntu-24.04
+            preset: ci
+            qt-arch: linux_gcc_64
+            exe: build/ci/apps/ardop-gui/ardop-gui
+            cc: gcc-14
+            cxx: g++-14
+            apt: libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install system libraries
+        if: matrix.apt
+        run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.apt }}
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06  # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: ${{ matrix.qt-arch }}
+          cache: true
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR"
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} --target ardop-gui --parallel
+      - name: Start offscreen and snapshot
+        timeout-minutes: 3
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ARDOP_GUI_SNAPSHOT: gui-${{ matrix.name }}.png:4
+          ARDOP_GUI_SNAPSHOT_SETUP: '1'
+          ARDOP_GUI_A11Y_DUMP: a11y-${{ matrix.name }}.txt
+        run: |
+          : > gui.ini
+          "${{ matrix.exe }}" --audio null --port 8600 --ini gui.ini --log gui-${{ matrix.name }}.log
+          ls -l gui-*.png a11y-*.txt
+      - name: Keep the snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.name }}
+          path: |
+            gui-*.png
+            a11y-*.txt
+            gui-*.log
+          if-no-files-found: warn
