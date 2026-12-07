@@ -2,10 +2,12 @@
 # tests can run two TNCs end to end.
 add_library(ardop_tnc_engine
     engine.cpp
+    engine_thread.cpp
     options.cpp)
 add_library(ardop::tnc_engine ALIAS ardop_tnc_engine)
 target_include_directories(ardop_tnc_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ardop_tnc_engine PUBLIC ardop::host ardop::audio ardop::rig PRIVATE ardop::options)
+find_package(Threads REQUIRED)
+target_link_libraries(ardop_tnc_engine PUBLIC ardop::host ardop::audio ardop::rig Threads::Threads PRIVATE ardop::options)
 
 add_executable(ardop-tnc main.cpp)
 target_link_libraries(ardop-tnc PRIVATE ardop::tnc_engine ardop::core ardop::options)

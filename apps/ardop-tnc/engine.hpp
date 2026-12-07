@@ -70,6 +70,8 @@ public:
     [[nodiscard]] const host::HostSettings& hostSettings() const noexcept { return options_.hostSettings; }
     [[nodiscard]] bool codecRunning() const noexcept { return codecRunning_; }
     [[nodiscard]] const rig::RadioPtt& radio() const noexcept { return radio_; }
+    /// SendCommandToHost from the GUI (the waterfall click's TUNE).
+    void sendToHost(std::string_view line) { link_.command(line); }
     /// Called each time the sound card has started (to log what opened).
     void setCodecStartedHook(std::function<void()> hook) { onCodecStarted_ = std::move(hook); }
 
