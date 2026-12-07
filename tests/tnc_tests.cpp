@@ -16,6 +16,7 @@
 #include "ardop/audio/wav.hpp"
 #include "engine.hpp"
 #include "options.hpp"
+#include "radio_setup.hpp"
 #include "setup.hpp"
 #include "support/fake_serial.hpp"
 #include "support/tcp_client.hpp"
@@ -522,6 +523,55 @@ TEST_CASE("ardop-tnc: the setup form's OK applies the settings and restarts the 
     run(5100ms);
     e.setupCancelled();
     CHECK(port.starts == 4);
+}
+
+TEST_CASE("ardop-tnc: the radio form's Save reopens the radio's ports, or with radio control off only stops keying") {
+    test::FakeSerial serial;
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    audio::PacedAudioPort audio{[&] { return t; }};
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = -1ms;
+    o.serialOpener = serial.opener();
+    tnc::Engine e(o, audio, [&] { return t; });
+    std::string error;
+    REQUIRE(e.start(error));
+    CHECK(e.hostSettings().radio.menu);  // the designer's default
+    CHECK(serial.take().empty());
+
+    // Radio control turned on with a PTT port of its own.
+    auto s = e.radioSetup();
+    CHECK_FALSE(s.radioControl);
+    s.radioControl = true;
+    s.pttPort = "COM5";
+    s.pttRts = true;
+    e.applyRadioSetup(s);
+    CHECK(e.modem().settings().radioControl);
+    CHECK(e.hostSettings().radio.present);
+    CHECK(e.radio().pttPortOpen());
+    CHECK(serial.take() == std::vector<std::string>{"open COM5 9600 1 dtr=0 rts=0"});
+
+    // Another port: CloseRadio (unkey, close), then InitRadioPorts.
+    s = e.radioSetup();
+    CHECK(s.pttPort == "COM5");
+    s.pttPort = "COM6";
+    e.applyRadioSetup(s);
+    CHECK(serial.take() ==
+          std::vector<std::string>{"COM5 rts=0", "close COM5", "open COM6 9600 1 dtr=0 rts=0"});
+
+    // Off: RCB.RadioControl only; objRadio and its port stay.
+    s.radioControl = false;
+    e.applyRadioSetup(s);
+    CHECK_FALSE(e.modem().settings().radioControl);
+    CHECK(e.radio().pttPortOpen());
+    CHECK(serial.take().empty());
+
+    // The TNC setup form's OK: RadioMenu.Enabled = RCB.RadioControl.
+    const tnc::IniFile ini;
+    const auto setup = e.setup(ini);
+    e.applySetup(setup, setup, 8515);
+    CHECK_FALSE(e.hostSettings().radio.menu);
+    e.shutdown();
 }
 
 TEST_CASE("ardop-tnc: the GUI's own INI file is read when there is one; --ini must exist") {

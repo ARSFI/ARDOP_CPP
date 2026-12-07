@@ -206,3 +206,16 @@ TEST_CASE("Rig: the system serial port opens a terminal device, by its upper-cas
     ::close(master);
 }
 #endif
+
+TEST_CASE("Rig: serial port names sort with their numbers in order") {
+    Strings names{"COM10", "COM2", "/dev/ttyUSB10", "COM1", "/dev/ttyUSB2", "/dev/ttyACM0"};
+    std::ranges::sort(names, serialPortNameLess);
+    CHECK(names == Strings{"/dev/ttyACM0", "/dev/ttyUSB2", "/dev/ttyUSB10", "COM1", "COM2", "COM10"});
+    CHECK_FALSE(serialPortNameLess("COM2", "COM2"));
+    CHECK(serialPortNameLess("COM", "COM1"));
+    // The system's ports (none on most CI runners): sorted, each one a name
+    // InitRadioPorts treats as a serial port.
+    const auto ports = serialPortNames();
+    CHECK(std::ranges::is_sorted(ports, serialPortNameLess));
+    for (const auto& port : ports) CHECK_MESSAGE(isSerialPortName(port), port);
+}

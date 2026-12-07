@@ -16,13 +16,17 @@
 #include <QVBoxLayout>
 
 #include "ardop/core/frame_info.hpp"
+#include "form_widgets.hpp"
 
 namespace ardop::gui {
 
 namespace {
 
-QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
-std::string ss(const QString& s) { return s.toStdString(); }
+using form::check;
+using form::combo;
+using form::note;
+using form::qs;
+using form::ss;
 
 QSpinBox* spin(QWidget* parent, const tnc::Range& r, int value, const QString& tip) {
     auto* b = new QSpinBox(parent);
@@ -31,28 +35,6 @@ QSpinBox* spin(QWidget* parent, const tnc::Range& r, int value, const QString& t
     b->setValue(r.clamp(value));
     b->setToolTip(tip);
     return b;
-}
-
-QCheckBox* check(QWidget* parent, const QString& text, bool value, const QString& tip) {
-    auto* c = new QCheckBox(text, parent);
-    c->setChecked(value);
-    c->setToolTip(tip);
-    return c;
-}
-
-/// An editable combo with `items`, showing `text` (added if missing).  An
-/// editable combo's accessible name would be its text, so it is named.
-QComboBox* combo(QWidget* parent, const QString& name, const QStringList& items, const QString& text,
-                 const QString& tip) {
-    auto* c = new QComboBox(parent);
-    c->setEditable(true);
-    c->addItems(items);
-    c->setCurrentText(text);
-    c->setToolTip(tip);
-    c->setAccessibleName(name);
-    c->setAccessibleDescription(tip);
-    c->lineEdit()->setAccessibleName(name);
-    return c;
 }
 
 /// BasicSetup_Load: a device combo is LightGreen when the setting is one
@@ -68,13 +50,6 @@ QComboBox* deviceCombo(QWidget* parent, const QString& name, const QStringList& 
                          .arg(found ? QStringLiteral("#90EE90") : QStringLiteral("#FFA07A")));
     c->setAccessibleDescription((found ? QStringLiteral("Device found. ") : QStringLiteral("Device not found. ")) + tip);
     return c;
-}
-
-QLabel* note(QWidget* parent, const QString& text) {
-    auto* l = new QLabel(text, parent);
-    l->setWordWrap(true);
-    l->setStyleSheet(QStringLiteral("color: red;"));
-    return l;
 }
 
 }  // namespace

@@ -9,3 +9,6 @@ add_library(ardop::rig ALIAS ardop_rig)
 target_include_directories(ardop_rig PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(ardop_rig PRIVATE ardop::options)
 target_compile_features(ardop_rig PUBLIC cxx_std_23)
+if(WIN32)
+    target_link_libraries(ardop_rig PRIVATE advapi32)  # serialPortNames: the registry
+endif()

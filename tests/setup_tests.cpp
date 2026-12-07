@@ -1,5 +1,6 @@
-// ARDOP_Win's INIFile and setup form (TNCSetup.vb) without the form: the
-// file's reading and writing rules, the form's ranges, checks and records.
+// ARDOP_Win's INIFile and setup forms (TNCSetup.vb, Radio.vb) without the
+// forms: the file's reading and writing rules, the forms' ranges, checks
+// and records.
 
 #include <doctest/doctest.h>
 
@@ -7,6 +8,7 @@
 
 #include "ardop/core/version.hpp"
 #include "ini_file.hpp"
+#include "radio_setup.hpp"
 #include "setup.hpp"
 
 using namespace ardop;
@@ -171,4 +173,119 @@ TEST_CASE("setup: what OK changes, and when it restarts the sound card") {
     CHECK_FALSE(tnc::devicesChanged(before, after));
     after.playbackDevice = "Speakers";
     CHECK(tnc::devicesChanged(before, after));
+}
+
+// ------------------------------------------------- Optional Radio Setup
+
+TEST_CASE("radio setup: the form shows RCB, with upstream's first items for empty ports") {
+    protocol::Settings p;
+    host::HostSettings h;  // nothing read: empty ports, baud 0
+    auto s = tnc::loadRadioSetup(p, h);
+    CHECK_FALSE(s.radioControl);
+    CHECK(s.pttPort == "VOX/SignaLink");
+    CHECK(s.ctrlPort == "None");
+    CHECK(s.ctrlPortBaud == 9600);
+    p.radioControl = true;
+    h.radio.pttPort = "COM7";  // a host's RADIOPTT shows
+    h.radio.pttDtr = true;
+    h.radio.ctrlPort = "COM3";
+    h.radio.ctrlPortBaud = 4800;
+    h.radio.ctrlPortRts = true;
+    s = tnc::loadRadioSetup(p, h);
+    CHECK(s.radioControl);
+    CHECK(s.pttPort == "COM7");
+    CHECK(s.pttDtr);
+    CHECK_FALSE(s.pttRts);
+    CHECK(s.ctrlPort == "COM3");
+    CHECK(s.ctrlPortBaud == 4800);
+    CHECK(s.ctrlPortRts);
+    CHECK_FALSE(s.ctrlPortDtr);
+}
+
+TEST_CASE("radio setup: a line cannot both key PTT and be a control line on one port") {
+    tnc::RadioSetup s;
+    s.radioControl = true;
+    s.pttPort = "COM4";
+    s.ctrlPort = "COM4";
+    s.pttRts = true;
+    s.ctrlPortRts = true;
+    s.ctrlPortDtr = false;
+    const auto m = tnc::checkRadioSetup(s);
+    REQUIRE(m);
+    CHECK(m->title == "DTR or RTS Illegal sharing");
+    CHECK(m->text == " DTR or RTS cannot be shared for both radio control and PTT on the same COM port");
+    s.ctrlPortRts = false;  // RTS keys, DTR stays as set: allowed
+    CHECK_FALSE(tnc::checkRadioSetup(s));
+    s.ctrlPortRts = true;
+    s.ctrlPort = "COM5";  // different ports
+    CHECK_FALSE(tnc::checkRadioSetup(s));
+    s.ctrlPort = "COM4";
+    s.radioControl = false;  // checked only with radio control on
+    CHECK_FALSE(tnc::checkRadioSetup(s));
+}
+
+TEST_CASE("radio setup: Save writes WriteRadioSettings' records in order, keeping the CAT ones") {
+    host::HostSettings h;
+    h.radio.model = "Icom IC-7300";
+    h.radio.mode = "USBD";
+    h.radio.icomAdd = "94";
+    h.radio.filter = 500;
+    h.radio.ant = 1;
+    h.radio.internalSoundCard = true;
+    tnc::IniFile ini("[Radio]\r\nTuner=True\r\nCMedia Path=\\\\?\\hid#1\r\n");
+    tnc::RadioSetup s;
+    s.radioControl = true;
+    s.pttPort = "COM7";
+    s.pttRts = true;
+    s.ctrlPort = "COM3";
+    s.ctrlPortBaud = 19200;
+    s.ctrlPortDtr = false;
+    tnc::writeRadioSetup(s, h, ini);
+    CHECK(ini.text() ==
+          "\r\n[Radio]\r\n"
+          "Tuner=True\r\n"
+          "CMedia Path=\\\\?\\hid#1\r\n"
+          "Control Baud=19200\r\n"
+          "Control DTR=False\r\n"
+          "Channel Filter Control=500\r\n"
+          "Control RTS=True\r\n"
+          "Control Port=COM3\r\n"
+          "Mode=USBD\r\n"
+          "Icom Address=94\r\n"
+          "Model=Icom IC-7300\r\n"
+          "Use Internal SC=True\r\n"
+          "KeyPTT DTR=False\r\n"
+          "KeyPTT RTS=True\r\n"
+          "PTT Control Port=COM7\r\n"
+          "Ant=1\r\n"
+          "Enable Radio Control=True\r\n");
+
+    // Radio control off: only that record changes.
+    tnc::IniFile off("[Radio]\r\nEnable Radio Control=True\r\nPTT Control Port=COM7\r\n");
+    s.radioControl = false;
+    s.pttPort = "COM9";
+    tnc::writeRadioSetup(s, h, off);
+    CHECK(off.text() == "\r\n[Radio]\r\nEnable Radio Control=False\r\nPTT Control Port=COM7\r\n");
+}
+
+TEST_CASE("radio setup: Save sets RCB, or with radio control off only RCB.RadioControl") {
+    protocol::Settings p;
+    host::HostSettings h;
+    tnc::RadioSetup s;
+    s.radioControl = true;
+    s.pttPort = "/dev/ttyUSB0";
+    s.pttDtr = true;
+    s.ctrlPortBaud = 4800;
+    tnc::applyRadioSetup(s, p, h);
+    CHECK(p.radioControl);
+    CHECK(h.radio.pttPort == "/dev/ttyUSB0");
+    CHECK(h.radio.pttDtr);
+    CHECK(h.radio.ctrlPort == "None");
+    CHECK(h.radio.ctrlPortBaud == 4800);
+    CHECK(h.radio.model == "none");  // what the form showed for an empty model
+    s.radioControl = false;
+    s.pttPort = "COM9";
+    tnc::applyRadioSetup(s, p, h);
+    CHECK_FALSE(p.radioControl);
+    CHECK(h.radio.pttPort == "/dev/ttyUSB0");  // unchanged
 }

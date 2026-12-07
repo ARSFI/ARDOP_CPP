@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ardop::rig {
 
@@ -46,5 +47,16 @@ using SerialOpener =
 /// above work).  Elsewhere the path, each part spelt as on disk when only
 /// its case differs ("/DEV/TTYUSB0" -> "/dev/ttyUSB0").
 [[nodiscard]] std::string resolveSerialPortName(std::string_view name);
+
+/// SerialPort.GetPortNames, for the radio form's port lists.  Windows: the
+/// values of HKLM\HARDWARE\DEVICEMAP\SERIALCOMM (as .NET reads them).
+/// macOS: /dev/cu.*.  Linux: /dev/<name> for each /sys/class/tty entry
+/// backed by a device (ttyUSB, ttyACM, ttyS and the like).  Sorted with
+/// numbers in order (COM2 before COM10); empty if none or on error.
+[[nodiscard]] std::vector<std::string> serialPortNames();
+
+/// The order serialPortNames sorts in: text, with runs of digits compared
+/// as numbers.
+[[nodiscard]] bool serialPortNameLess(std::string_view a, std::string_view b) noexcept;
 
 }  // namespace ardop::rig
