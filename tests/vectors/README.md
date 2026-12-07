@@ -127,7 +127,7 @@ IRSNegotiateBW for all 8 bandwidth settings x 8 ConReq types, and 8
 GenerateSessionID pairs (`ardopwin-harness arq-script`; see
 docs/VECTORS.md), recorded with the `net35` x86 harness on .NET Framework
 3.5. The .NET 10 build gives the same table apart from the wall-clock
-timestamps in some STATUS text. The C++ `Modem` matches every step except
+timestamps in some STATUS text. The C++ `Modem` matches every step (frame samples, delays and labels included) except
 17 listed field differences, all from adopted classic fixes
 (`tests/arq_conformance_tests.cpp`).
 

@@ -224,7 +224,10 @@ TEST_CASE("Unconnected Ping: PingAck to this station, CANCELPENDING otherwise") 
         receive(st);
         CHECK(st.host.take() == std::vector<std::string>{"PENDING", "PINGREPLY"});
         REQUIRE(st.nextPlay());
-        CHECK(st.modem.lastWaveName() == "PingAck");
+        // EncodePingAck's label: "PingAck_S:N= 12dB  Q=80" or "PingAck_S:N> 20dB  Q=80".
+        const auto& label = st.modem.lastWaveName();
+        CHECK_MESSAGE((label.starts_with("PingAck_S:N= ") || label.starts_with("PingAck_S:N> 20dB  Q=")), label);
+        CHECK_MESSAGE(label.find("dB  Q=") != std::string::npos, label);
         CHECK(withoutPtt(st.host.take()).empty());
     }
     SUBCASE("to one of my aux calls") {

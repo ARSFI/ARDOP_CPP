@@ -4,6 +4,8 @@
 // ProcessNewSamples' dispatch, and Main.SendID (ARDOP_Win 1.0.2.9).
 
 #include <algorithm>
+#include <chrono>
+#include <string>
 
 #include "ardop/core/callsign.hpp"
 #include "ardop/core/frame_info.hpp"
@@ -229,6 +231,12 @@ void Modem::frameTypeDetected(int frameType) {
 }
 
 void Modem::frameReceived(int frameType, const core::DecodedFrame& frame) {
+    // DecodeFrame's PingAck case (decoded only in DISC): to the host within
+    // 5 s of the last PING repeat.  Upstream compares local Now with a UTC
+    // time, so the window depends on the time zone; this is its UTC
+    // behaviour (docs/PORTING.md).
+    if (frameType == 0x3D && frame.ok && now() - lastPingSent_ < std::chrono::seconds(5))
+        host_.command("PINGACK " + std::to_string(frame.snDb) + " " + std::to_string(frame.quality));
     const auto type = static_cast<std::uint8_t>(frameType);
     const bool data = core::isDataFrame(type);
     const bool fec = settings_.protocolMode == ProtocolMode::fec;
@@ -310,7 +318,12 @@ void Modem::processPingFrame(const core::DecodedFrame& frame) {
     if (state_ != ProtocolState::disc) return;
     if (isCallToMe(frame.target) && settings_.enablePingAck && listen_) {
         const auto ack = core::encodePingAck(0x3D, frame.snDb, frame.quality);
-        sendFrame(modulate4Fsk(ack, settings_.leaderLength), core::frameName(0x3D), 0);
+        // EncodePingAck's strLastWavStream.
+        const auto label = std::string(core::frameName(0x3D)) + "_" +
+                           (frame.snDb >= 21 ? std::string("S:N> 20dB  Q=")
+                                             : "S:N= " + std::to_string(frame.snDb) + "dB  Q=") +
+                           std::to_string(frame.quality);
+        sendFrame(modulate4Fsk(ack, settings_.leaderLength), label, 0);
         host_.command("PINGREPLY");
     } else {
         host_.command("CANCELPENDING");

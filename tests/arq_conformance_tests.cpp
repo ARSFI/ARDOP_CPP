@@ -73,6 +73,7 @@ struct Radio final : Transmitter {
 struct SentFrame {
     std::string sha;
     int delay;
+    std::string name;
 };
 
 // byte i of seed s: (29 i + 13 s + 3) mod 256, as the harness's Payload.
@@ -90,8 +91,8 @@ struct Tnc {
     ModemTestPeer peer{modem};
     std::vector<SentFrame> frames;
     explicit Tnc(Settings s) : modem(std::move(s), host, radio, [this] { return t; }) {
-        modem.setFrameObserver([this](std::span<const std::int32_t> samples, std::string_view, int delayMs) {
-            frames.push_back({ardop::test::sha256Hex(samples), delayMs});
+        modem.setFrameObserver([this](std::span<const std::int32_t> samples, std::string_view name, int delayMs) {
+            frames.push_back({ardop::test::sha256Hex(samples), delayMs, std::string(name)});
         });
         modem.codecStarted();
         host.commands.clear();
@@ -251,19 +252,17 @@ TEST_CASE("ARQ engine matches ARDOP_Win step by step") {
             for (const auto& d : step["hostData"].array) wantData.push_back(upper(d.string));
             expect("host data", show(gotData), show(wantData));
 
+            // SHA-256 of the samples, delay and strLastWavStream (the name).
             std::vector<std::string> gotFrames, wantFrames;
             for (auto k = before; k < tnc.frames.size(); ++k)
-                gotFrames.push_back(tnc.frames[k].sha.substr(0, 16) + "/" + std::to_string(tnc.frames[k].delay));
+                gotFrames.push_back(tnc.frames[k].sha.substr(0, 16) + "/" + std::to_string(tnc.frames[k].delay) + " " +
+                                    tnc.frames[k].name);
             for (const auto& f : step["frames"].array) {
                 wantFrames.push_back(f["sha"].string.substr(0, 16) + "/" + std::to_string(f["delay"].asInt()) + " " +
                                      f["name"].string);
                 ++frames;
             }
-            // Compare without the names (ours differ in places); show them on a mismatch.
-            std::vector<std::string> wantShas;
-            for (const auto& f : step["frames"].array)
-                wantShas.push_back(f["sha"].string.substr(0, 16) + "/" + std::to_string(f["delay"].asInt()));
-            if (gotFrames != wantShas) expect("frames", show(gotFrames), show(wantFrames));
+            expect("frames", show(gotFrames), show(wantFrames));
 
             expect("result", show(result), show(step["result"]));
             expect("state", std::string(hostName(tnc.modem.protocolState())), step["state"].string);

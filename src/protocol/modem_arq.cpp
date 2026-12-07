@@ -9,6 +9,8 @@
 // debug logging are left out; the monitor feed comes later.
 
 #include <algorithm>
+#include <optional>
+#include <string>
 
 #include "ardop/core/callsign.hpp"
 #include "ardop/core/crc.hpp"
@@ -37,6 +39,13 @@ int sessionBandwidth(int conAckType) {
     }
 }
 
+/// EncodeConACKwTiming's strLastWavStream: "ConAck500_310 ms" (the timing
+/// byte times 10).
+std::string conAckLabel(const std::optional<core::EncodedFrame>& encoded) {
+    if (!encoded || encoded->size() < 3) return {};
+    return std::string(core::frameName((*encoded)[0])) + "_" + std::to_string(10 * (*encoded)[2]) + " ms";
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- frames out
@@ -48,7 +57,7 @@ void Modem::sendControl(std::uint8_t frameType, std::uint8_t sessionId, int lead
 
 void Modem::sendAck(int quality, int leaderMs, int delayMs) {
     const auto encoded = core::encodeDataAck(quality, connection_.sessionId);
-    sendFrame(modulate4Fsk(encoded, leaderMs), core::frameName(0xE0), delayMs);
+    sendFrame(modulate4Fsk(encoded, leaderMs), "DataACK_Q" + std::to_string(quality), delayMs);  // strLastWavStream
 }
 
 void Modem::sendEndId(int leaderMs) {
@@ -86,7 +95,10 @@ bool Modem::sendArqConnectRequest(std::string_view myCall, std::string_view targ
     arqConnected_ = false;
     frameRepeatInterval_ = 2000;
     createWaveStream(samples);  // made with session ID 0xFF
-    sendFrame(samples, core::frameName((*encoded)[0]), kArqDefaultDlyMs);
+    sendFrame(samples,
+              std::string(core::frameName((*encoded)[0])) + "_" + connection_.localCallsign + ">" +
+                  text::upper(text::trim(targetCall)),
+              kArqDefaultDlyMs);
     repeatCount_ = 1;
     connection_.sessionId = core::generateSessionId(myCall, targetCall);  // to receive the ConAck
     pendingSessionId_ = connection_.sessionId;
@@ -202,8 +214,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                         connection_.receivedLeaderLen = demod.leaderReceivedMs();
                         const auto encoded = core::encodeConAckWithTiming(static_cast<std::uint8_t>(reply),
                                                                           demod.leaderReceivedMs(), pendingSessionId_);
-                        sendFrame(modulate4Fsk(encoded, settings_.leaderLength),
-                                  core::frameName(static_cast<std::uint8_t>(reply)), kArqDefaultDlyMs);
+                        sendFrame(modulate4Fsk(encoded, settings_.leaderLength), conAckLabel(encoded), kArqDefaultDlyMs);
                     } else {
                         const auto encoded = core::encodeControl(0x2E, pendingSessionId_);
                         sendFrame(modulate4Fsk(encoded, settings_.leaderLength), core::frameName(0x2E),
@@ -252,8 +263,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                         const auto encoded = core::encodeConAckWithTiming(static_cast<std::uint8_t>(reply),
                                                                           demod.leaderReceivedMs(), pendingSessionId_);
                         // No delay, so the ISS can measure its TX>RX delay.
-                        sendFrame(modulate4Fsk(encoded, settings_.leaderLength),
-                                  core::frameName(static_cast<std::uint8_t>(reply)), 0);
+                        sendFrame(modulate4Fsk(encoded, settings_.leaderLength), conAckLabel(encoded), 0);
                     } else {
                         const auto encoded = core::encodeControl(0x2E, pendingSessionId_);
                         sendFrame(modulate4Fsk(encoded, settings_.leaderLength), core::frameName(0x2E),
@@ -376,7 +386,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                 } else if (!ok && data) {
                     if (arqState_ == ArqSubState::irsFromIss) arqState_ = ArqSubState::irsData;
                     const auto encoded = core::encodeDataNak(demod.lastReceivedFrameQuality(), connection_.sessionId);
-                    sendFrame(modulate4Fsk(encoded, connection_.calcLeader), core::frameName(0x00), kArqDefaultDlyMs);
+                    sendFrame(modulate4Fsk(encoded, connection_.calcLeader),
+                              "DataNAK_Q" + std::to_string(demod.lastReceivedFrameQuality()), kArqDefaultDlyMs);
                     enbArqRpt_ = false;
                 }
                 return;
@@ -449,8 +460,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     const auto encoded = core::encodeConAckWithTiming(static_cast<std::uint8_t>(frameType),
                                                                       connection_.receivedLeaderLen, connection_.sessionId);
                     // No delay, so the IRS can measure its TX>RX delay.
-                    sendFrame(modulate4Fsk(encoded, settings_.leaderLength),
-                              core::frameName(static_cast<std::uint8_t>(frameType)), 0);
+                    sendFrame(modulate4Fsk(encoded, settings_.leaderLength), conAckLabel(encoded), 0);
                     frameRepeatInterval_ = computeInterFrameInterval(1500);
                     enbArqRpt_ = true;  // repeat the ConAck until the IRS answers
                     lastFecIdSent_ = now();

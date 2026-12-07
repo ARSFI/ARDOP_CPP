@@ -1,142 +1,23 @@
 // The ARQ engine end to end: two Modems wired back to back in memory (each
 // hears the other's transmissions, sample for sample, through a quiet
-// channel) on a shared clock, faster than real time.  Connect, transfer
+// channel; support/arq_link.hpp) on a shared clock, faster than real time.  Connect, transfer
 // both ways with BREAK turnovers, disconnect, and the failure paths.
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <chrono>
-#include <deque>
-#include <functional>
 #include <string>
 #include <vector>
 
 #include "ardop/core/crc.hpp"
 #include "ardop/protocol/modem.hpp"
+#include "support/arq_link.hpp"
 
 using namespace ardop::protocol;
 using namespace std::chrono_literals;
 
-namespace {
-
-struct Host final : HostSink {
-    std::vector<std::string> commands;
-    std::vector<std::uint8_t> arq;  // ARQ data, concatenated
-    std::vector<std::string> otherData;
-    void command(std::string_view text) override { commands.emplace_back(text); }
-    void data(std::string_view tag, std::span<const std::uint8_t> bytes) override {
-        if (tag == "ARQ")
-            arq.insert(arq.end(), bytes.begin(), bytes.end());
-        else
-            otherData.emplace_back(std::string(tag) + std::string(bytes.begin(), bytes.end()));
-    }
-    [[nodiscard]] bool saw(std::string_view text) const { return std::ranges::find(commands, text) != commands.end(); }
-    [[nodiscard]] bool sawPrefix(std::string_view text) const {
-        return std::ranges::any_of(commands, [&](const std::string& c) { return c.starts_with(text); });
-    }
-};
-
-struct Radio final : Transmitter {
-    std::deque<std::int16_t> onAir;  // what is still to be played
-    bool playing = false;
-    std::vector<std::string> sent;  // frame names, in order
-    bool play(std::span<const std::int16_t> samples) override {
-        onAir.assign(samples.begin(), samples.end());
-        playing = true;
-        return true;
-    }
-    void stop() override {
-        onAir.clear();
-        playing = false;
-    }
-};
-
-struct Station {
-    Host host;
-    Radio radio;
-    Modem modem;
-    std::vector<std::int16_t> heard;  // capture accumulator
-    Station(Settings s, const std::function<TimePoint()>& clock) : modem(std::move(s), host, radio, clock) {
-        modem.codecStarted();
-    }
-};
-
-Settings stationSettings(std::string call, std::string bw = "500MAX") {
-    Settings s;
-    s.callsign = std::move(call);
-    s.gridSquare = "FN31pr";
-    s.protocolMode = ProtocolMode::arq;
-    s.arqBandwidth = std::move(bw);
-    s.leaderLength = 160;
-    return s;
-}
-
-/// Two stations on one quiet channel.  Every 40 ms tick each station plays
-/// 480 samples, the other station hears them (1024-sample capture blocks),
-/// and both poll.
-struct Link {
-    TimePoint t = TimePoint{} + 24h;
-    Station a, b;
-    bool cut = false;  // nothing gets through (a station goes off the air)
-    Link(Settings sa, Settings sb) : a(std::move(sa), [this] { return t; }), b(std::move(sb), [this] { return t; }) {}
-
-    static std::vector<std::int16_t> playOut(Station& s) {
-        std::vector<std::int16_t> out(480, 0);
-        if (!s.radio.playing) return out;
-        const auto n = std::min<std::size_t>(480, s.radio.onAir.size());
-        std::copy_n(s.radio.onAir.begin(), n, out.begin());
-        s.radio.onAir.erase(s.radio.onAir.begin(), s.radio.onAir.begin() + static_cast<std::ptrdiff_t>(n));
-        if (s.radio.onAir.empty()) {
-            s.radio.playing = false;
-            s.modem.playbackFinished();
-        }
-        return out;
-    }
-    static void hear(Station& s, const std::vector<std::int16_t>& audio) {
-        s.heard.insert(s.heard.end(), audio.begin(), audio.end());
-        while (s.heard.size() >= 1024) {
-            s.modem.capture(std::span(s.heard).first(1024));
-            s.heard.erase(s.heard.begin(), s.heard.begin() + 1024);
-        }
-    }
-    void tick() {
-        t += 40ms;
-        auto fromA = playOut(a);
-        auto fromB = playOut(b);
-        if (cut) {
-            std::ranges::fill(fromA, std::int16_t{0});
-            std::ranges::fill(fromB, std::int16_t{0});
-        }
-        hear(b, fromA);
-        hear(a, fromB);
-        a.modem.poll();
-        b.modem.poll();
-    }
-    /// Ticks until `done` or `limit` of simulated time; true if done.
-    bool runUntil(const std::function<bool()>& done, std::chrono::seconds limit) {
-        for (const auto end = t + limit; t < end;) {
-            tick();
-            if (done()) return true;
-        }
-        return false;
-    }
-    void run(std::chrono::milliseconds d) {
-        for (const auto end = t + d; t < end;) tick();
-    }
-};
-
-std::vector<std::uint8_t> payload(int n, int seed) {
-    std::vector<std::uint8_t> b(static_cast<std::size_t>(n));
-    for (int i = 0; i < n; ++i) b[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((i * 131 + seed * 17 + 7) & 0xFF);
-    return b;
-}
-
-bool bothDisc(Link& l) {
-    return l.a.modem.protocolState() == ProtocolState::disc && l.b.modem.protocolState() == ProtocolState::disc;
-}
-
-}  // namespace
+using namespace ardop::test::arq;
 
 TEST_CASE("GenerateSessionID") {
     using ardop::core::generateSessionId;
