@@ -52,4 +52,17 @@ if(APPLE OR WIN32)
         NO_TRANSLATIONS
         NO_UNSUPPORTED_PLATFORM_ERROR)
     install(SCRIPT "${ardop_gui_deploy}" COMPONENT gui)
+    if(APPLE)
+        # Deployment rewrites the binaries' library paths, which voids the
+        # linker's signatures, and Qt's macdeployqt does not always sign
+        # again: Apple silicon will not run unsigned code.  Sign the bundle
+        # ad hoc ("-") until it is signed with a Developer ID (M6 slice 3).
+        install(CODE [[
+            set(app "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/ARDOP TNC.app")
+            execute_process(COMMAND codesign --force --deep --sign - "${app}" RESULT_VARIABLE rc)
+            if(NOT rc EQUAL 0)
+                message(FATAL_ERROR "codesign (ad hoc) failed for ${app}")
+            endif()
+        ]] COMPONENT gui)
+    endif()
 endif()
