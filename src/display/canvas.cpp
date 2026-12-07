@@ -2,6 +2,12 @@
 
 namespace ardop::display {
 
+Colour Canvas::at(int x, int y) const noexcept { return contains(x, y) ? pixels_[index(x, y)] : Colour::none; }
+
+void Canvas::set(int x, int y, Colour colour) noexcept {
+    if (contains(x, y)) pixels_[index(x, y)] = colour;
+}
+
 Rgb rgb(Colour colour) noexcept {
     switch (colour) {
         case Colour::none: return {0, 0, 0};

@@ -153,7 +153,7 @@ TEST_CASE("Audio: device names as ARDOP_Win's StartCodec matches them") {
 }
 
 TEST_CASE("Audio: the sound card port on miniaudio's null device") {
-    DevicePort port({.nullBackend = true, .periodMs = 10});
+    DevicePort port({.nullBackend = true, .backend = {}, .periodMs = 10});
     const auto captures = port.captureNames();
     const auto playbacks = port.playbackNames();
     REQUIRE_FALSE(captures.empty());

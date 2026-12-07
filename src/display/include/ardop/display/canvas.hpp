@@ -61,12 +61,10 @@ public:
     [[nodiscard]] bool contains(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width_ && y < height_; }
 
     /// The pixel at (x, y), or `none` outside the canvas.
-    [[nodiscard]] Colour at(int x, int y) const noexcept { return contains(x, y) ? pixels_[index(x, y)] : Colour::none; }
+    [[nodiscard]] Colour at(int x, int y) const noexcept;
     /// Bitmap.SetPixel; outside the canvas it does nothing (upstream throws,
     /// and every caller catches or cannot reach the edge).
-    void set(int x, int y, Colour colour) noexcept {
-        if (contains(x, y)) pixels_[index(x, y)] = colour;
-    }
+    void set(int x, int y, Colour colour) noexcept;  // out of line: GCC 14 -Warray-bounds sees the dead branch
     void fill(Colour colour) noexcept {
         for (auto& p : pixels_) p = colour;
     }
