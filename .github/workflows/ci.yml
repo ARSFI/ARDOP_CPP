@@ -63,7 +63,9 @@ jobs:
   # The Qt GUI (apps/ardop-gui) on each OS, from Qt's own binaries (Ubuntu
   # 24.04's Qt is 6.4; we need 6.5+).  Each job also starts the GUI
   # offscreen with null audio and keeps a snapshot of the window and the
-  # setup form and the accessibility tree, to compare the platforms.
+  # setup form and the accessibility tree, to compare the platforms.  Then
+  # it builds the unsigned package (cmake/ArdopPackaging.cmake: DMG, ZIP,
+  # or the headless tar.gz on Linux), starts what it unpacks and keeps it.
   gui:
     name: GUI ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -81,7 +83,7 @@ jobs:
             os: macos-latest
             preset: macos-universal
             qt-arch: clang_64
-            exe: build/macos-universal/apps/ardop-gui/ardop-gui.app/Contents/MacOS/ardop-gui
+            exe: build/macos-universal/apps/ardop-gui/ARDOP TNC.app/Contents/MacOS/ARDOP TNC
           - name: Linux
             os: ubuntu-24.04
             preset: ci
@@ -98,6 +100,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # tags: the package version (cmake/ArdopVersion.cmake)
       - name: Install system libraries
         if: matrix.apt
         run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.apt }}
@@ -119,7 +123,7 @@ jobs:
       - name: Configure
         run: cmake --preset ${{ matrix.preset }} -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR"
       - name: Build
-        run: cmake --build --preset ${{ matrix.preset }} --target ardop-gui --parallel
+        run: cmake --build --preset ${{ matrix.preset }} --parallel
       - name: Start offscreen and snapshot
         timeout-minutes: 3
         env:
@@ -152,3 +156,48 @@ jobs:
             a11y-*.txt
             gui-*.log
           if-no-files-found: warn
+      - name: Package
+        run: |
+          cpack --config build/${{ matrix.preset }}/CPackConfig.cmake -C Release -B packages
+          ls -l packages
+      # Start what a user would: the packaged programs, on the runner's own
+      # display (Windows and macOS have one; the package has no offscreen
+      # platform plugin), with null audio.
+      - name: Start the packaged TNC
+        timeout-minutes: 3
+        env:
+          ARDOP_GUI_SNAPSHOT: ${{ github.workspace }}/package-${{ matrix.name }}.png:4
+        run: |
+          mkdir unpacked
+          case "${{ matrix.name }}" in
+            Windows)
+              7z x -ounpacked packages/ardop-cpp-*.zip > /dev/null
+              root=$(echo unpacked/ardop-cpp-*)
+              "$root/bin/ardop-tnc.exe" --help | head -1
+              : > package.ini
+              "$root/bin/ardop-gui.exe" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
+              ls -l package-*.png ;;
+            macOS)
+              hdiutil attach -nobrowse -mountpoint unpacked packages/ardop-cpp-*.dmg
+              unpacked/bin/ardop-tnc --help | head -1
+              plutil -extract NSMicrophoneUsageDescription raw "unpacked/ARDOP TNC.app/Contents/Info.plist"
+              codesign --verify --deep "unpacked/ARDOP TNC.app"
+              : > package.ini
+              "unpacked/ARDOP TNC.app/Contents/MacOS/ARDOP TNC" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
+              hdiutil detach unpacked
+              ls -l package-*.png ;;
+            Linux)
+              tar -xzf packages/ardop-cpp-*.tar.gz -C unpacked
+              root=$(echo unpacked/ardop-cpp-*)
+              "$root/bin/ardop-tnc" --help | head -1
+              ls "$root/share/ardop-cpp/systemd/ardop-tnc.service" "$root/share/doc"/*/LICENSE.md ;;
+          esac
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.name }}
+          path: |
+            packages/ardop-cpp-*
+            package-*.png
+            package-*.log
+          if-no-files-found: error

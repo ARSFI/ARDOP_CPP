@@ -60,6 +60,29 @@ Radio Setup form, as `<file>-radio.png`), and
 (roles, names, values). With
 `QT_QPA_PLATFORM=offscreen` this checks the window without a display.
 
+### Packages
+
+`cpack` (or the `package` target) makes the download packages, unsigned
+for now. They are built by CI (the GUI jobs) as artifacts:
+
+| Platform | Package | Contents |
+|---|---|---|
+| macOS | `ardop-cpp-<version>-macOS-universal.dmg` | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
+| Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them, notices |
+| Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
+
+```bash
+cmake --preset release -B build/package -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH=<Qt>
+cmake --build build/package
+cpack --config build/package/CPackConfig.cmake -B build/package/packages
+```
+
+A build of a release tag `vX.Y.Z` must match `project(VERSION)` in
+CMakeLists.txt (configure stops otherwise); other builds are named
+`<version>-<git describe>`. Each package has a `.sha256` beside it.
+Homebrew's Qt makes a working but larger bundle (its plugins pull in more
+of Qt); the CI packages use Qt's own binaries.
+
 ## Layout
 
 | Path | Contents |

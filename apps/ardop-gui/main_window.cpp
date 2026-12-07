@@ -198,8 +198,10 @@ void MainWindow::buildMenus() {
     auto* about = file->addAction(tr("&About"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, [this] {
+        // The Qt version too: the LGPL notice points here for it.
         QMessageBox::about(this, tr("About ARDOP TNC"),
-                           QString::fromUtf8(versionDescription().data(), static_cast<qsizetype>(versionDescription().size())));
+                           QString::fromUtf8(versionDescription().data(), static_cast<qsizetype>(versionDescription().size())) +
+                               tr("\n\nQt %1 (LGPLv3): see THIRD_PARTY_NOTICES.md").arg(QString::fromLatin1(qVersion())));
     });
     file->addSeparator();
     auto* close = file->addAction(tr("&Close"));

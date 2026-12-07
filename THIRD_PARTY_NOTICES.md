@@ -12,7 +12,7 @@ the GUI app.
 | ardopcf test captures | tests only, not shipped | MIT (ardopcf: Rick Muething, John Wiseman, Peter LaRue) | In use |
 | pocketfft | core | BSD-3-Clause | Planned (M2) |
 | miniaudio 0.11.26 (David Reid) | audio | Public domain (Unlicense) or MIT-0, at our choice: MIT-0 | In use (M4 slice 4; `cmake/ArdopMiniaudio.cmake`, pinned by SHA-256) |
-| Qt 6 (Core, Gui, Widgets) | ardop-gui | LGPLv3, linked dynamically | Planned (M5) |
+| Qt 6 (Core, Gui, Widgets, and what `macdeployqt`/`windeployqt` deploy with them) | ardop-gui | LGPLv3, linked dynamically | In use (M5); shipped in the macOS and Windows packages (see below) |
 
 ## Reed-Solomon (Simon Rockliff)
 
@@ -25,3 +25,23 @@ ARDOP_Win's `ReedSoloman8.vb` retains this notice, and so must the port:
 > may result from some unforseen errors or malfunctioning of the program
 > during use.
 > Simon Rockliff, 26th June 1991
+
+## Qt (LGPLv3)
+
+The ARDOP TNC GUI (`ARDOP TNC.app`, `ardop-gui.exe`) uses the Qt toolkit,
+Copyright (C) The Qt Company Ltd. and other contributors, under the GNU
+Lesser General Public License version 3. The LGPLv3 and the GPLv3 it builds
+on are in `licenses/LGPL-3.0.txt` and `licenses/GPL-3.0.txt` in each
+package.
+
+- Qt is linked dynamically and is unmodified. The Qt libraries in the
+  package (the frameworks inside `ARDOP TNC.app/Contents/Frameworks`, the
+  `Qt6*.dll` files and plugin folders beside `ardop-gui.exe`) can be
+  replaced with a compatible build of the same Qt version.
+- The source of the Qt version shipped (File > About names it; the CI
+  packages use Qt 6.10.2) is at
+  <https://download.qt.io/official_releases/qt/> and
+  <https://code.qt.io/>.
+- The ARDOP code itself is under the MIT licence (`LICENSE.md`); the
+  LGPL applies to Qt only.
+

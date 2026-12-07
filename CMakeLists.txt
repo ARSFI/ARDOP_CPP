@@ -47,6 +47,10 @@ if(ARDOP_BUILD_GUI)
     add_subdirectory(apps/ardop-gui)
 endif()
 
+if(ARDOP_BUILD_APPS)
+    include(ArdopPackaging)
+endif()
+
 if(ARDOP_BUILD_TESTS)
     enable_testing()
     include(ArdopDependencies)
