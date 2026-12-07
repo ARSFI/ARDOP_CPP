@@ -6,7 +6,6 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <optional>
 #include <vector>
 
 #include "ardop/core/callsign.hpp"
@@ -39,9 +38,18 @@ std::string_view trim(std::string_view s) {
 // digits with an optional decimal point, an optional exponent, or "&H"/"&O"
 // hexadecimal/octal.  (Not accepted here: thousands separators and currency
 // symbols, which IsNumeric takes in the current culture.)
-std::optional<double> numeric(std::string_view s) {
+// What IsNumeric/CDbl give (a plain struct: GCC 14 -O2 reports
+// std::optional<double> as maybe-uninitialized here).
+struct Number {
+    bool ok = false;
+    double value = 0.0;
+    explicit operator bool() const noexcept { return ok; }
+    double operator*() const noexcept { return value; }
+};
+
+Number numeric(std::string_view s) {
     s = trim(s);
-    if (s.empty()) return std::nullopt;
+    if (s.empty()) return {};
     if (s.size() > 2 && s[0] == '&' && (s[1] == 'H' || s[1] == 'O')) {
         const int base = s[1] == 'H' ? 16 : 8;
         long long v = 0;
@@ -49,11 +57,11 @@ std::optional<double> numeric(std::string_view s) {
             const int d = std::isdigit(static_cast<unsigned char>(c)) ? c - '0'
                           : (c >= 'A' && c <= 'F')                    ? c - 'A' + 10
                                                                       : 99;
-            if (d >= base) return std::nullopt;
+            if (d >= base) return {};
             v = v * base + d;
-            if (v > 0xFFFFFFFFLL) return std::nullopt;
+            if (v > 0xFFFFFFFFLL) return {};
         }
-        return static_cast<double>(v);
+        return {true, static_cast<double>(v)};
     }
     std::size_t i = 0;
     if (s[i] == '+' || s[i] == '-') ++i;
@@ -63,16 +71,16 @@ std::optional<double> numeric(std::string_view s) {
         ++i;
         while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) ++i, digits = true;
     }
-    if (!digits) return std::nullopt;
+    if (!digits) return {};
     if (i < s.size() && (s[i] == 'E' || s[i] == 'e')) {
         ++i;
         if (i < s.size() && (s[i] == '+' || s[i] == '-')) ++i;
         bool exp = false;
         while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) ++i, exp = true;
-        if (!exp) return std::nullopt;
+        if (!exp) return {};
     }
-    if (i != s.size()) return std::nullopt;
-    return std::strtod(std::string(s).c_str(), nullptr);
+    if (i != s.size()) return {};
+    return {true, std::strtod(std::string(s).c_str(), nullptr)};
 }
 
 // CInt(String): CDbl, then round half to even.
@@ -197,7 +205,7 @@ void CommandProcessor::process(std::string_view line) {
         }
     } else if (command == "ARQCALL") {
         const auto args = split(params, ' ');
-        const auto n = args.size() == 2 ? numeric(args[1]) : std::nullopt;
+        const auto n = args.size() == 2 ? numeric(args[1]) : Number{};
         const auto target = args.empty() ? std::string() : upper(trim(args[0]));
         if (args.size() == 2 && (target == "CQ" || core::isValidCallsignSyntax(target)) && n) {
             // CInt(p) > 1 And CInt(p < 16): the upper bound is tested before rounding.
@@ -426,7 +434,7 @@ void CommandProcessor::process(std::string_view line) {
         }
     } else if (command == "PING") {
         const auto args = split(params, ' ');
-        const auto n = args.size() == 2 ? numeric(args[1]) : std::nullopt;
+        const auto n = args.size() == 2 ? numeric(args[1]) : Number{};
         const auto target = args.empty() ? std::string() : upper(trim(args[0]));
         if (args.size() == 2 && core::isValidCallsignSyntax(target) && n) {
             if (cint(*n) >= 1 && *n <= 15) {  // CInt(p) >= 1 And CInt(p <= 15)

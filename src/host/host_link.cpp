@@ -2,6 +2,7 @@
 
 #include "ardop/host/host_link.hpp"
 
+#include <algorithm>
 #include <cctype>
 
 namespace ardop::host {
@@ -28,12 +29,11 @@ std::vector<std::uint8_t> commandBytes(std::string_view text) {
 
 std::vector<std::uint8_t> dataBytes(std::string_view tag, std::span<const std::uint8_t> data) {
     const std::size_t count = tag.size() + data.size();
-    std::vector<std::uint8_t> out;
-    out.reserve(2 + count);
-    out.push_back(static_cast<std::uint8_t>((count >> 8) & 0xFF));
-    out.push_back(static_cast<std::uint8_t>(count & 0xFF));
-    out.insert(out.end(), tag.begin(), tag.end());
-    out.insert(out.end(), data.begin(), data.end());
+    std::vector<std::uint8_t> out(2 + count);
+    out[0] = static_cast<std::uint8_t>((count >> 8) & 0xFF);
+    out[1] = static_cast<std::uint8_t>(count & 0xFF);
+    const auto afterTag = std::copy(tag.begin(), tag.end(), out.begin() + 2);
+    std::copy(data.begin(), data.end(), afterTag);
     return out;
 }
 
