@@ -10,6 +10,10 @@ add_library(ardop::options ALIAS ardop_options)
 if(MSVC)
     target_compile_options(ardop_options INTERFACE
         /W4 /permissive- /utf-8 /Zc:__cplusplus
+        # C4324 "structure was padded due to alignment specifier": the
+        # padding is the point of alignas(64) (audio::SpscRing's indices
+        # on their own cache lines).
+        /wd4324
         # Since VS 2022 /fp:precise no longer contracts to FMA by default;
         # never add /fp:contract or /fp:fast.
         /fp:precise)
