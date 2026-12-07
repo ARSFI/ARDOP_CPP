@@ -1,6 +1,7 @@
 add_executable(ardop_tests
     audio_tests.cpp
     channel_tests.cpp
+    display_tests.cpp
     frame_encoder_tests.cpp
     main.cpp
     modulator_tests.cpp
@@ -21,7 +22,7 @@ add_executable(ardop_tests
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)
-target_link_libraries(ardop_tests PRIVATE ardop::core ardop::protocol ardop::host ardop::channel ardop::audio ardop::rig ardop::options doctest::doctest)
+target_link_libraries(ardop_tests PRIVATE ardop::core ardop::protocol ardop::host ardop::channel ardop::audio ardop::rig ardop::display ardop::options doctest::doctest)
 if(WIN32)
     target_link_libraries(ardop_tests PRIVATE ws2_32)  # support/tcp_client.hpp
 endif()

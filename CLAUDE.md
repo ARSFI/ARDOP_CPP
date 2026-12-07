@@ -21,15 +21,16 @@ conformance tests.
    conversions round ties-to-even: use `ardop::vb::` helpers. No fast-math
    and no FMA contraction (`cmake/ArdopCompilerOptions.cmake`). Keep
    `-Wconversion` clean.
-3. **Layering.** core → protocol → host; audio (sound cards) and rig
-   (serial PTT) are separate and the only modules that touch hardware.
+3. **Layering.** core → protocol → host, and protocol → display (the GUI's
+   graphics and status, without Qt); audio (sound cards) and rig (serial
+   PTT) are separate and the only modules that touch hardware.
    Each module has its own include root; don't add cross-links upward.
 4. **Real time.** Audio callbacks never allocate, lock, log or call into
    the modem; they use SPSC rings. Protocol state is single-threaded on the
    modem worker with an injected clock, so tests are deterministic.
 5. **Tests define correct.** Every ported routine gets doctest coverage
    against vectors (`docs/VECTORS.md`) and the matching SwiftARDOP test.
-6. **Dependencies.** Permissive licences only in core/protocol/host/audio/rig,
+6. **Dependencies.** Permissive licences only in core/protocol/host/audio/rig/display,
    pinned by SHA-256; update `THIRD_PARTY_NOTICES.md`. Qt only in
    `apps/ardop-gui`, linked dynamically.
 7. **Classic first.** Nothing from 1.0.3.x (OFDM, LDPC, Burst, negotiation,
