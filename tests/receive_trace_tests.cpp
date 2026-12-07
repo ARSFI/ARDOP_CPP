@@ -213,7 +213,6 @@ TEST_CASE("Receive front end matches ARDOP_Win stage by stage on every traced WA
         const auto& expected = file["events"].array;
         CHECK(events.size() == expected.size());
         bool same = events.size() == expected.size();
-        bool unported = false;  // a PSK/16QAM decode sets the quality later events report
         for (std::size_t i = 0; i < std::min(events.size(), expected.size()); ++i) {
             const auto& got = events[i];
             const auto& want = expected[i];
@@ -243,25 +242,19 @@ TEST_CASE("Receive front end matches ARDOP_Win stage by stage on every traced WA
             }
             if (kind == "frameType") {
                 check(got.frameType == want["frameType"].asInt(), "frameType");
-                if (!unported) check(got.quality == want["lastRcvdFrameQuality"].asInt(), "quality");
+                check(got.quality == want["lastRcvdFrameQuality"].asInt(), "quality");
             }
             if (kind == "decode") {
-                const auto type = static_cast<std::uint8_t>(got.frameType);
-                const auto info = frameParameters(type);
-                if (info && isDataFrame(type) && info->modulation != Modulation::FSK4) {
-                    unported = true;  // PSK and 16QAM bodies come next
-                } else {
-                    ++decodesChecked;
-                    check(got.ok == want["ok"].boolean, "decode ok");
-                    check(got.dataHex == want["dataHex"].string, "data");
-                    if (!unported) check(got.quality == want["lastRcvdFrameQuality"].asInt(), "decode quality");
-                }
+                ++decodesChecked;
+                check(got.ok == want["ok"].boolean, "decode ok");
+                check(got.dataHex == want["dataHex"].string, "data");
+                check(got.quality == want["lastRcvdFrameQuality"].asInt(), "decode quality");
             }
         }
         if (same) ++matched;
     }
     CHECK(matched == 297);
-    MESSAGE("4FSK decodes checked: " << decodesChecked);
+    CHECK(decodesChecked == 284);
 }
 
 TEST_CASE("Front end pieces outside the trace") {
@@ -364,4 +357,46 @@ TEST_CASE("Frame type decisions outside FEC, with the adopted classic fixes") {
     CHECK(d.frameType == dataType);
     CHECK(d.refreshesTuning);
     CHECK(minimalDistanceFrameType(toneMagsFor(0x29, -1, 0x42), connected).frameType == -1);  // critical types need both
+}
+
+TEST_CASE("PSK and 16QAM pieces outside the trace") {
+    // GoertzelRealImagHanning's window: 0 at both ends, 1 in the middle.
+    const auto w = hanningWindow(121);
+    CHECK(w[0] == 0.0);
+    CHECK(w[60] == doctest::Approx(1.0));
+    CHECK(w[120] == doctest::Approx(0.0));
+
+    // UpdatePhaseConstellation: element 0 is the reference and is skipped.
+    const std::vector<std::int16_t> mags(5, 100);
+    CHECK(phaseQuality(std::vector<std::int16_t>{0, 1571, -1571, 3142, 0}, mags, Modulation::PSK4) == 100);
+    // Every symbol a quarter of the decision distance off (pi/8 in 4PSK): 50.
+    CHECK(phaseQuality(std::vector<std::int16_t>(5, 393), mags, Modulation::PSK4) == 50);
+    CHECK(phaseQuality(std::vector<std::int16_t>(1, 0), std::vector<std::int16_t>(1, 100), Modulation::PSK4) == 0);
+    CHECK(phaseQuality(std::vector<std::int16_t>(5, 0), std::vector<std::int16_t>{100, 100, -1, 100, 100},
+                       Modulation::PSK4) == 0);
+    // 16QAM: two clean rings, no phase error.
+    CHECK(phaseQuality(std::vector<std::int16_t>(5, 0), std::vector<std::int16_t>{0, 100, 50, 100, 50},
+                       Modulation::QAM16) == 100);
+    // 16QAM with one ring only: upstream returns before computing a quality.
+    CHECK(phaseQuality(std::vector<std::int16_t>(5, 0), mags, Modulation::QAM16) == 0);
+
+    // CorrectPhaseForTuningOffset: a constant offset is removed either way.
+    std::vector<std::int16_t> constant(40, -100);
+    correctPhaseForTuningOffset(constant, Modulation::PSK4);
+    CHECK(std::ranges::all_of(constant, [](std::int16_t p) { return p == 0; }));
+    // A negative drift (-50 to -148 mrad): 1.0.2.9 only removes the average,
+    // upstream's 2026-10-10 fix removes the ramp.
+    std::vector<std::int16_t> drift(40);
+    for (std::size_t i = 0; i < drift.size(); ++i)
+        drift[i] = static_cast<std::int16_t>(std::lrint(-50 - 100.0 * static_cast<double>(i) / 40));
+    auto legacy = drift, fixed = drift;
+    correctPhaseForTuningOffset(legacy, Modulation::PSK4, false);
+    correctPhaseForTuningOffset(fixed, Modulation::PSK4, true);
+    const auto worst = [](const std::vector<std::int16_t>& v) {
+        int m = 0;
+        for (const auto p : v) m = std::max(m, std::abs(static_cast<int>(p)));
+        return m;
+    };
+    CHECK(worst(legacy) > 40);
+    CHECK(worst(fixed) < 20);
 }

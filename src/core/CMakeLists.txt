@@ -7,6 +7,7 @@ add_library(ardop_core
     crc.cpp
     demodulator.cpp
     demodulator_fsk.cpp
+    demodulator_psk.cpp
     frame_decoder.cpp
     frame_encoder.cpp
     frame_info.cpp

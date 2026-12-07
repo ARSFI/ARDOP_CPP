@@ -20,6 +20,8 @@
 #include <string>
 #include <vector>
 
+#include "ardop/core/frame_info.hpp"
+
 namespace ardop::core {
 
 struct GoertzelBin {
@@ -50,11 +52,30 @@ struct GoertzelBin {
 /// unchanged (fewer than 40 magnitudes, or not a multiple of 4).
 [[nodiscard]] int fsk4Quality(std::span<const std::int32_t> toneMags) noexcept;
 
+/// The Hanning window GoertzelRealImagHanning applies (0.5 - 0.5 cos).
+[[nodiscard]] std::vector<double> hanningWindow(int n);
+
+/// The quality Main.UpdatePhaseConstellation computes from PSK/16QAM symbol
+/// phases (milliradians) and magnitudes; element 0 is skipped as upstream
+/// treats it as the reference.  0-100; 0 where upstream returns early.
+[[nodiscard]] int phaseQuality(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
+                               Modulation modulation) noexcept;
+
+/// CorrectPhaseForTuningOffset: removes a constant or linearly drifting
+/// phase offset from one carrier's symbol phases.  `rampTestCountsSymbols`
+/// selects upstream's 2026-10-10 fix (the ramp test counts usable symbols
+/// instead of summing their signed offsets); false is 1.0.2.9.
+void correctPhaseForTuningOffset(std::span<std::int16_t> phases, Modulation modulation,
+                                 bool rampTestCountsSymbols = false) noexcept;
+
 /// The MCB settings the receive front end reads.
 struct ReceiveSettings {
     int tuningRange = 100;  // MCB.TuningRange (Hz)
     int squelch = 5;        // MCB.Squelch
     bool slowCpu = false;   // MCB.SlowCPU
+    // Upstream's 2026-10-10 CorrectPhaseForTuningOffset fix.  Off (1.0.2.9)
+    // until a noise sweep shows it helps: see docs/PORTING.md.
+    bool phaseRampFix = false;
 };
 
 /// The protocol state MinimalDistanceFrameType consults.
@@ -141,7 +162,7 @@ public:
 
     /// DecodeFrame: demodulate and decode the frame body of `frameType` from
     /// the read pointer.  Updates lastReceivedFrameQuality() as upstream
-    /// does.  PSK and 16QAM frames are not ported yet and fail.
+    /// does.
     DecodedFrame decodeFrame(int frameType, const DecodeContext& context);
 
     /// LastGoodTypeDecode = Now - 30 s: the next leader search scans the
@@ -178,6 +199,25 @@ private:
     bool decodeConAck(std::uint8_t frameType, int& timingMs);
     bool decodePingAck(std::uint8_t frameType, int& snDb, int& quality);
 
+    // PSK and 16QAM bodies (demodulator_psk.cpp).
+    struct PhaseSymbols {
+        std::vector<std::int16_t> phases, mags;  // all carriers, carrier 0 first
+        std::vector<std::int16_t> refMags;       // 16QAM: each carrier's reference magnitude
+    };
+    // Memory ARQ: DecodePSKData's and Decode16QAMData's Static locals.
+    struct PhaseMemory {
+        std::uint8_t pass = 0;
+        std::array<std::vector<std::uint8_t>, 8> corrected;
+        std::array<std::vector<std::int16_t>, 8> phaseAvg, magAvg;
+        std::array<std::int32_t, 8> sumCounts{};
+    };
+    PhaseSymbols demodPhaseFrame(const FrameParameters& info, int& quality);
+    bool demod1CarPhase(int ptr, int carFreq, int numSymbols, Modulation mod, std::vector<std::int16_t>& phases,
+                        std::vector<std::int16_t>& mags, std::int16_t* refMag);
+    int track1CarPsk(int& ptr, int carFreq, Modulation mod, double unfilteredPhase, bool init);
+    bool decodePhaseData(std::uint8_t frameType, const FrameParameters& info, PhaseSymbols& symbols,
+                         std::vector<std::uint8_t>& data, bool& threw);
+
     std::array<std::int32_t, 240> leaderTemplate_{};
     ReceiveSettings settings_;
     Clock clock_;
@@ -206,6 +246,13 @@ private:
         std::uint8_t pass = 0;
         std::array<std::vector<std::uint8_t>, 3> blocks;
     } mem600_;
+    PhaseMemory pskMem_, qamMem_;
+    std::vector<double> hanning_;  // GoertzelRealImagHanning's dblHanWin
+    struct PskTracker {            // Track1CarPSK, shared by PSK and 16QAM
+        double trackingPhase = 0, modFactor = 0, radiansPerSample = 0, phaseAtLastTrack = 0;
+        std::int32_t countAtLastTrack = 0;
+        double filteredPhaseOffset = 0;
+    } pskTrack_;
     struct MixFilter {               // FSMixFilter2000Hz
         double zin = 0, zin1 = 0, zin2 = 0, zcomb = 0;
         std::array<double, 27> coef{}, zout0{}, zout1{}, zout2{};

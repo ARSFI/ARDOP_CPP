@@ -1,6 +1,7 @@
 // Port of DecodeFrame and the 4FSK frame bodies in DemodulateDecode12K.vb
 // (ARDOP_Win 1.0.2.9): control frames (ConReq, Ping, ID, ConAck, PingAck),
-// 50/100 baud data on 1, 2 or 4 carriers and 600 baud data.
+// 50/100 baud data on 1, 2 or 4 carriers and 600 baud data.  PSK and 16QAM
+// bodies are in demodulator_psk.cpp.
 
 #include <algorithm>
 #include <cctype>
@@ -375,11 +376,30 @@ DecodedFrame Demodulator::decodeFrame(int frameType, const DecodeContext& contex
         case 0x7A: case 0x7B: case 0x7C: case 0x7D:  // 4FSK 600 baud
             out.ok = decode4Fsk600Data(type, out.data, constellationQuality);
             break;
+        case 0x46: case 0x47: case 0x54: case 0x55: case 0x64: case 0x65: case 0x74: case 0x75:  // 16QAM
+        case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45:                         // 4PSK, 8PSK
+        case 0x50: case 0x51: case 0x52: case 0x53:
+        case 0x60: case 0x61: case 0x62: case 0x63: case 0x66: case 0x67:
+        case 0x70: case 0x71: case 0x72: case 0x73: case 0x76: case 0x77: {
+            const auto info = frameParameters(type);
+            if (!info) break;
+            // Upstream's Select lists 0x64/65 and 0x74/75 under 16QAM first.
+            const bool qamCase = frameType == 0x46 || frameType == 0x47 || frameType == 0x54 || frameType == 0x55 ||
+                                 frameType == 0x64 || frameType == 0x65 || frameType == 0x74 || frameType == 0x75;
+            if (qamCase != (info->modulation == Modulation::QAM16)) break;  // Decode16QAMData's strMod check
+            auto symbols = demodPhaseFrame(*info, constellationQuality);
+            bool threw = false;
+            out.ok = decodePhaseData(type, *info, symbols, out.data, threw);
+            if (threw) {  // upstream: the exception leaves DecodeFrame before the quality update
+                out.data.clear();
+                return out;
+            }
+            break;
+        }
         case 0xD0:  // experimental sounder: nothing to decode
             out.ok = true;
             break;
         default:
-            if (frameParameters(type) && isDataFrame(type)) out.ok = false;  // PSK/16QAM: not ported yet
             break;
     }
     if (constellationQuality > 0) lastRcvdFrameQuality_ = constellationQuality;
