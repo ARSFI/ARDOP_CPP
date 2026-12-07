@@ -1,4 +1,4 @@
-# ardop – cross-platform ARDOP TNC (C++)
+# ARDOP Cross Platform Project (CPP) – cross-platform ARDOP TNC (C++)
 
 A C++ port of ARSFI's ARDOP_Win TNC for Windows, macOS and Linux, with a
 Qt 6 GUI and a headless mode. Hosts (Winlink Express, Pat, MacWinlink)
