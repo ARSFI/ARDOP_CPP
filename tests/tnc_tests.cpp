@@ -210,6 +210,12 @@ TEST_CASE("ardop-tnc: command line as a host launches ARDOP_Win") {
     c = tnc::parseCommandLine({"--audio-backend", "alsa"}, error);
     REQUIRE(c);
     CHECK(c->audioBackend == "alsa");
+    // --data-dir: the INI beside the program, as ARDOP_Win; read if it is there.
+    c = tnc::parseCommandLine({"TCPIP", "8515", "127.0.0.1", "--data-dir", "no such folder"}, error, "default.ini");
+    REQUIRE(c);
+    CHECK(c->dataDir == "no such folder");
+    CHECK(std::filesystem::path(c->iniPath) == std::filesystem::path("no such folder") / "ARDOP_Win TNC.ini");
+    CHECK_FALSE(tnc::parseCommandLine({"--data-dir"}, error));
     c = tnc::parseCommandLine({"--list-devices"}, error);
     REQUIRE(c);
     CHECK(c->listDevices);

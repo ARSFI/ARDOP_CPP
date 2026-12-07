@@ -4,6 +4,7 @@
 
 #include <cctype>
 #include <charconv>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -117,6 +118,8 @@ std::string usage() {
            "                          (COM3, /dev/ttyUSB0); turns radio control on\n"
            "  --ptt-line rts|dtr|both the line(s) --ptt keys (default rts)\n"
            "  --log <file>            write the log there instead of stderr\n"
+           "  --data-dir <dir>        keep \"ARDOP_Win TNC.ini\" there (ardop-gui: and its\n"
+           "                          Logs folder), as ARDOP_Win does beside the program\n"
            "  --write-wav <dir>       record what the TNC hears (rx-*.wav) and each frame\n"
            "                          it sends (tx-*.wav), 12 kHz; ardop-decode reads them\n"
            "  --version, --help\n"
@@ -219,6 +222,10 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
             const auto v = value(arg);
             if (!v) return std::nullopt;
             c.logPath = *v;
+        } else if (arg == "--data-dir") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            c.dataDir = *v;
         } else {
             error = "unknown argument '" + std::string(arg) + "'";
             return std::nullopt;
@@ -234,8 +241,9 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
         std::ostringstream text;
         text << file.rdbuf();
         ini = IniFile(text.str());
-    } else if (!defaultIni.empty()) {
-        c.iniPath = defaultIni;
+    } else if (!c.dataDir.empty() || !defaultIni.empty()) {
+        c.iniPath = c.dataDir.empty() ? std::string(defaultIni)
+                                      : (std::filesystem::path(c.dataDir) / kIniFileName).string();
         if (!ini.load(c.iniPath)) {
             error = "cannot read " + c.iniPath;
             return std::nullopt;
