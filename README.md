@@ -1,9 +1,13 @@
-# ardop – cross-platform ARDOP TNC (C++)
+# ARDOP_CPP – the ARDOP Cross-Platform Project
 
-A C++ port of ARSFI's ARDOP_Win TNC for Windows, macOS and Linux, with a
-Qt 6 GUI and a headless mode. Hosts (Winlink Express, Pat, MacWinlink)
-connect over the standard ARDOP TCP host interface. Downloads are to be
-hosted on winlink.org.
+The name reads two ways. **CPP** is C++, the language it is written in,
+and **CPP** is Cross-Platform Project, what it is for: one ARDOP TNC,
+built from one source, for Windows, macOS and Linux.
+
+ARDOP_CPP is a C++ port of ARSFI's ARDOP_Win TNC, with a Qt 6 GUI and a
+headless mode. Hosts (Winlink Express, Pat, MacWinlink) connect over the
+standard ARDOP TCP host interface. Downloads are to be hosted on
+winlink.org.
 
 - **Upstream spec:** ARDOP_Win **1.0.2.9** (ARSFI/ARDOP `bc11cb3`), classic
   modes only. OFDM/LDPC/Burst waits until upstream freezes them.

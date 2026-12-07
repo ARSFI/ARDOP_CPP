@@ -5,7 +5,7 @@
 namespace ardop {
 
 std::string_view versionDescription() {
-    static const std::string description = std::string("ardop ") + std::string(kVersion) + " (" +
+    static const std::string description = std::string("ARDOP_CPP ") + std::string(kVersion) + " (" +
                                            std::string(kGitRevision) + ") - ARDOP_Win " +
                                            std::string(kUpstreamVersion) + " " +
                                            std::string(kUpstreamCommit);

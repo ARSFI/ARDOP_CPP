@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(ardop
     VERSION 0.1.0
-    DESCRIPTION "Cross-platform ARDOP TNC (C++ port of ARSFI ARDOP_Win)"
+    DESCRIPTION "ARDOP_CPP, the ARDOP Cross-Platform Project: a C++ port of ARSFI ARDOP_Win"
     LANGUAGES CXX)
 
 # Upstream spec this port follows: ARSFI/ARDOP ARDOP_Win, classic baseline.

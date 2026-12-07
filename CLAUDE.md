@@ -4,8 +4,9 @@ Guidance for Claude Code (and humans) working in this repository.
 
 ## What this is
 
-A C++ port of ARSFI's ARDOP_Win TNC (VB.NET, Phil Sherrod; `ARSFI/ARDOP`,
-local clone `~/Developer/Winlink/ARDOP`), producing one TNC app for Windows,
+ARDOP_CPP: CPP stands for C++ and for Cross-Platform Project. A C++ port
+of ARSFI's ARDOP_Win TNC (VB.NET, Phil Sherrod; `ARSFI/ARDOP`, local
+clone `~/Developer/Winlink/ARDOP`), producing one TNC app for Windows,
 macOS and Linux. It is **not** linked into MacWinlink; every host uses the
 TCP host interface. SwiftARDOP (`~/Developer/XCode/SwiftARDOP`) is the
 frozen, readable reference port and the second implementation in the
