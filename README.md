@@ -7,10 +7,15 @@ hosted on winlink.org.
 
 - **Upstream spec:** ARDOP_Win **1.0.2.9** (ARSFI/ARDOP `bc11cb3`), classic
   modes only. OFDM/LDPC/Burst waits until upstream freezes them.
-- **Status:** milestone **M1** (golden vectors). There is no modem yet.
-  `tests/vectors/ardop_win` holds 137 frames from the unmodified ARDOP_Win
-  1.0.2.9 sources (clean, and damaged at and past the Reed-Solomon limit),
-  made by `tools/ardopwin-harness`. See
+- **Status:** milestones M0 to M3 are done: the modem and protocol
+  reproduce ARDOP_Win 1.0.2.9 frame for frame (`tests/vectors` holds
+  ARDOP_Win's own frames, noisy and channel cases, and scripted ARQ
+  exchanges). M4, the headless TNC `ardop-tnc`, interoperates with
+  ardopcf and Pat on Linux and macOS ([docs/INTEROP.md](docs/INTEROP.md));
+  the Winlink Express check on Windows is still to run. M5, the Qt GUI
+  `ardop-gui`, has ARDOP_Win's window, menus and setup form (not yet its
+  Optional Radio Setup); the live screen-reader checks are still to run.
+  Not yet released: no installers or signed builds. Deviations from upstream are in
   [docs/PORTING.md](docs/PORTING.md).
 
 ## Build
