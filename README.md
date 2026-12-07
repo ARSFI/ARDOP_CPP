@@ -1,4 +1,4 @@
-# ARDOP_CPP – the ARDOP Cross-Platform Project
+# ARDOP Cross Platform Project (CPP) – cross-platform ARDOP TNC (C++)
 
 The name reads two ways. **CPP** is C++, the language it is written in,
 and **CPP** is Cross-Platform Project, what it is for: one ARDOP TNC,
