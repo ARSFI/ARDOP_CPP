@@ -15,11 +15,17 @@ if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
     endif()
 endif()
 
-# Releases are tagged vX.Y.Z.  A build of a release tag must carry that
-# version (project(VERSION) is bumped first), so the tag and the version the
-# TNC reports cannot disagree.  Packages of anything else are named with the
-# revision as well: ardop-cpp-0.1.0-<describe>-<platform>.
-set(ARDOP_PACKAGE_VERSION "${PROJECT_VERSION}")
+# ARDOP_VERSION: project(VERSION) plus the pre-release label, if any
+# (1.0.0-beta.1).  Releases and betas are tagged v<ARDOP_VERSION>; a build
+# of such a tag must carry that version (bump CMakeLists.txt first), so the
+# tag and the version the TNC reports cannot disagree.  Packages of any
+# other commit are named with the revision as well:
+# ardop-cpp-1.0.0-beta.1-<git describe>-<platform>.
+set(ARDOP_VERSION "${PROJECT_VERSION}")
+if(ARDOP_VERSION_PRERELEASE)
+    string(APPEND ARDOP_VERSION "-${ARDOP_VERSION_PRERELEASE}")
+endif()
+set(ARDOP_PACKAGE_VERSION "${ARDOP_VERSION}")
 if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
     execute_process(
         COMMAND "${GIT_EXECUTABLE}" describe --tags --exact-match --match "v[0-9]*"
@@ -29,13 +35,12 @@ if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
         ERROR_QUIET
         RESULT_VARIABLE ARDOP_TAG_RESULT)
     if(ARDOP_TAG_RESULT EQUAL 0 AND ARDOP_RELEASE_TAG)
-        string(REGEX REPLACE "^v" "" ARDOP_TAG_VERSION "${ARDOP_RELEASE_TAG}")
-        if(NOT ARDOP_TAG_VERSION STREQUAL PROJECT_VERSION)
-            message(FATAL_ERROR "Release tag ${ARDOP_RELEASE_TAG} does not match project(VERSION ${PROJECT_VERSION}) "
-                                "in CMakeLists.txt: bump the version, then tag.")
+        if(NOT ARDOP_RELEASE_TAG STREQUAL "v${ARDOP_VERSION}")
+            message(FATAL_ERROR "Release tag ${ARDOP_RELEASE_TAG} does not match the version in CMakeLists.txt "
+                                "(v${ARDOP_VERSION}): set project(VERSION) and ARDOP_VERSION_PRERELEASE, then tag.")
         endif()
     elseif(NOT ARDOP_GIT_REVISION STREQUAL "unknown")
-        set(ARDOP_PACKAGE_VERSION "${PROJECT_VERSION}-${ARDOP_GIT_REVISION}")
+        set(ARDOP_PACKAGE_VERSION "${ARDOP_VERSION}-${ARDOP_GIT_REVISION}")
     endif()
 endif()
 

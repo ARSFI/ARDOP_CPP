@@ -5,8 +5,11 @@
 
 namespace ardop {
 
-/// Version of this C++ TNC.
-inline constexpr std::string_view kVersion = "@PROJECT_VERSION@";
+/// Version of this C++ TNC: 1.x is ARDOP 1 (parity with ARDOP_Win
+/// 1.0.2.9), 2.x will be ARDOP 2; betas are 1.0.0-beta.N.
+inline constexpr std::string_view kVersion = "@ARDOP_VERSION@";
+/// The protocol generation this version speaks ("ARDOP 1").
+inline constexpr std::string_view kProtocol = "@ARDOP_PROTOCOL@";
 /// `git describe` of the source tree it was built from.
 inline constexpr std::string_view kGitRevision = "@ARDOP_GIT_REVISION@";
 
@@ -15,7 +18,8 @@ inline constexpr std::string_view kUpstreamVersion = "@ARDOP_UPSTREAM_VERSION@";
 /// ARSFI/ARDOP commit of that release.  Keep in step with docs/PORTING.md.
 inline constexpr std::string_view kUpstreamCommit = "@ARDOP_UPSTREAM_COMMIT@";
 
-/// One-line description, e.g. "ardop 0.1.0 (abc1234) - ARDOP_Win 1.0.2.9 bc11cb3".
+/// One-line description, e.g. "ARDOP_CPP 1.0.0-beta.1 (abc1234) - ARDOP 1,
+/// parity with ARDOP_Win 1.0.2.9 bc11cb3".
 std::string_view versionDescription();
 
 }  // namespace ardop
