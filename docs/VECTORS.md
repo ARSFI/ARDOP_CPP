@@ -120,6 +120,38 @@ nothing more is sent), the host commands and `finalState`. Payload byte i
 of session s is (37 i + 11 s + 5) mod 256. The shim's `KeyPTT` sends no
 PTT commands, so ports compare without them.
 
+## ARQ script (`tests/vectors/ardop_win_arq/arq_cases.json`)
+
+`ardopwin-harness arq-script` drives one unmodified ARDOP_Win TNC through a
+scripted exchange with no audio: decoded frames go straight into
+`ProcessRcvdARQFrame` (by reflection, after setting the demodulator's
+`intLastRcvdFrameQuality`, `intLeaderRcvdMs` and `intRmtLeaderMeasure`),
+`next` calls `GetNextFrame` as `MainPoll` does when a playback ends, and
+host actions call `SendARQConnectRequest`, `AddDataToDataToSend`, `Break`,
+`Abort` or set `blnARQDisconnect` (the DISCONNECT command, only in IDLE,
+IRS, ISS and IRStoISS). Every case starts from a fresh TNC in DISC with VB
+`Rnd` reset to its initial seed. The 12 cases: the IRS side of a session
+(a repeated ConReq, duplicates, NAKs, a late ConAck, IDLE, a queued BREAK
+turnover, BREAK from IDLE, DISC); the ISS side at 200/500/1000/2000MAX and
+2000MAX with FM tuning range 0 (ConAck, a long transfer with ACK/NAK
+patterns that shift up and down, IDLE, BREAK, then the IRS side's
+DISCONNECT and DISC repeats running out); an ISS DISCONNECT answered by
+END; ConRejBW and ConRejBusy; ConReq repeats running out; DISCONNECT while
+calling; and an IRS in DISC seeing ConRejBW, calls to others, monitored ID
+and data frames, a failed decode, an answered call and ABORT.
+
+After every step: `result`, the host `commands` and `hostData` (tag and
+bytes, hex) since the previous step, the `frames` given to `SendFrame`
+(`name`, `sha` of the Int32 samples, `delay`), and the protocol state
+(`state`, `arqState` as the enum's index, `interval`, `repeat`,
+`connected`, `pending`, `framePending`, `sessionId`, `sessionBw`,
+`calcLeader`, `frameType`, `avgQuality`, `rmtLeaderMeas`, `queued`). Data
+payload byte i of seed s is (29 i + 13 s + 3) mod 256. STATUS text that
+ends in `@ <UTC time>` is compared without the time; the shim sends no PTT
+commands. `negotiation` is `IRSNegotiateBW`'s reply and session bandwidth
+per setting and ConReq type; `sessionIds` is `GenerateSessionID` on
+upper/lower case, padded, SSID and empty callsigns.
+
 ## Comparison rules
 
 - Decoded frame type, payload bytes and accept/reject decisions: **exact**.

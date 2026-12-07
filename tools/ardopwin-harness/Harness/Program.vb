@@ -104,6 +104,9 @@ Module Program
                 Case "fec-table"
                     If args.Length < 2 Then Return Usage()
                     Return Fec.Write(args(1))
+                Case "arq-script"
+                    If args.Length < 2 Then Return Usage()
+                    Return Arq.Write(args(1))
                 Case "encode-table"
                     If args.Length < 2 Then Return Usage()
                     Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
@@ -123,6 +126,7 @@ Module Program
         Console.Error.WriteLine("       ardopwin-harness busy-table <vectordir> <out.json>")
         Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness fec-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness arq-script <out.json>")
         Console.Error.WriteLine("       ardopwin-harness rs-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness trace <out.json> <file.wav>...")
         Return 2

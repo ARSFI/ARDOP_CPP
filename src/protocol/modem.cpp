@@ -187,6 +187,7 @@ void Modem::sendFrame(std::span<const std::int32_t> samples, std::string_view na
 
 void Modem::sendFrame(std::span<const std::int32_t> samples, std::string_view name, int delayMs,
                       std::function<void()> then) {
+    if (frameObserver_) frameObserver_(samples, name, delayMs);
     if (!soundIsPlaying()) {
         prepareFrame(samples, name, delayMs);
         if (then) then();

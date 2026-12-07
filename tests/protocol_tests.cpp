@@ -21,6 +21,7 @@
 #include "ardop/protocol/poll_timer.hpp"
 #include "ardop/protocol/protocol_state.hpp"
 #include "support/json.hpp"
+#include "support/modem_peer.hpp"
 #include "support/wav.hpp"
 
 namespace fs = std::filesystem;
@@ -28,30 +29,6 @@ using namespace ardop::protocol;
 using namespace std::chrono_literals;
 using ardop::test::Json;
 
-namespace ardop::protocol {
-// Reaches the timer handlers and the ARQ fields they read, which the ARQ
-// engine sets once it is ported.
-struct ModemTestPeer {
-    Modem& m;
-    void startSendTimeout() { m.sendTimeout_.start(m.now()); }
-    void startIrsPendingTimeout() { m.irsPendingTimeout_.start(m.now()); }
-    void startFinalId(std::string call) {
-        m.finalIdCallsign_ = std::move(call);
-        m.finalId_.stop();
-        m.finalId_.start(m.now());
-    }
-    void setLocalCallsign(std::string call) { m.connection_.localCallsign = std::move(call); }
-    void setConnected(TimePoint lastTrip) {
-        m.arqConnected_ = true;
-        m.timeoutTrip_ = lastTrip;
-    }
-    void setArq(ArqSubState s, bool repeat) {
-        m.arqState_ = s;
-        m.enbArqRpt_ = repeat;
-    }
-    bool sendTimeoutRunning() const { return m.sendTimeout_.enabled(); }
-};
-}  // namespace ardop::protocol
 
 namespace {
 

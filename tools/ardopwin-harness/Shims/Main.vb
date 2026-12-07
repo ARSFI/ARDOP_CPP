@@ -16,6 +16,7 @@ Partial Public Class Main
     ' Harness capture.
     Public ReadOnly SentFrames As New List(Of Int32())
     Public ReadOnly SentFrameNames As New List(Of String)
+    Public ReadOnly SentFrameDelays As New List(Of Integer)
 
     Public Sub New()
         ' Field order of Main.vb: objDemod, objProtocol, objBusy are created
@@ -50,6 +51,7 @@ Partial Public Class Main
     Public Sub SendFrame(intFilteredSamples() As Int32, strLastFileStream As String, Optional intDelayMs As Int32 = 0)
         SentFrames.Add(CType(intFilteredSamples.Clone(), Int32()))
         SentFrameNames.Add(strLastFileStream)
+        SentFrameDelays.Add(intDelayMs)
         blnFramePending = True
     End Sub
 

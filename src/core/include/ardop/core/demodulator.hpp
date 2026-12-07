@@ -175,6 +175,14 @@ public:
     [[nodiscard]] int lastReceivedFrameQuality() const noexcept { return lastRcvdFrameQuality_; }
     [[nodiscard]] int remoteLeaderMeasureMs() const noexcept { return rmtLeaderMeasureMs_; }
     [[nodiscard]] bool leaderDetected() const noexcept { return leaderDetected_; }
+    /// Sets what the last frame left behind (quality, leader received,
+    /// remote leader measured), for tests that feed the protocol decoded
+    /// frames without audio.
+    void setFrameMeasurements(int quality, int leaderMs, int rmtLeaderMs) noexcept {
+        lastRcvdFrameQuality_ = quality;
+        leaderRcvdMs_ = leaderMs;
+        rmtLeaderMeasureMs_ = rmtLeaderMs;
+    }
     [[nodiscard]] double offsetAtLastGoodDecode() const noexcept { return offsetLastGoodDecode_; }
 
 private:

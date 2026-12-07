@@ -171,6 +171,12 @@ public:
     /// When PTT was last released (dttStartRTMeasure).
     [[nodiscard]] TimePoint pttReleasedAt() const noexcept { return startRtMeasure_; }
 
+    /// Called with each frame given to sendFrame (the samples, the name and
+    /// the delay), when it is given: the conformance tests compare these
+    /// with what ARDOP_Win passed to its SendFrame.
+    using FrameObserver = std::function<void(std::span<const std::int32_t>, std::string_view, int)>;
+    void setFrameObserver(FrameObserver observer) { frameObserver_ = std::move(observer); }
+
     /// The wall clock for the UTC timestamps upstream puts in some STATUS
     /// text (TimestampEx); system_clock by default.
     using WallClock = std::function<std::chrono::system_clock::time_point()>;
@@ -181,7 +187,7 @@ public:
     [[nodiscard]] core::BusyDetector& busyDetector() noexcept { return busy_; }
 
 private:
-    friend struct ModemTestPeer;  // tests reach the timer handlers
+    friend struct ModemTestPeer;  // tests reach the timer handlers and the ARQ internals
 
     TimePoint now() const { return clock_ ? clock_() : std::chrono::steady_clock::now(); }
     /// TimestampEx: "yyyy/MM/dd HH:mm:ss", UTC.
@@ -270,6 +276,7 @@ private:
     Transmitter& tx_;
     Clock clock_;
     WallClock wallClock_;
+    FrameObserver frameObserver_;
     core::Modulator modulator_;
     core::FrameReceiver receiver_;
     core::BusyDetector busy_;

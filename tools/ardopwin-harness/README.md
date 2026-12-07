@@ -37,6 +37,7 @@ dotnet bin/Release/net10.0/ardopwin-harness.dll encode-table ../../tests/vectors
 dotnet bin/Release/net10.0/ardopwin-harness.dll rs-table ../../tests/vectors/ardop_win_rs/rs_decode_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll busy-table ../../tests/vectors ../../tests/vectors/ardop_win_busy/busy_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll fec-table ../../tests/vectors/ardop_win_fec/fec_cases.json
+dotnet bin/Release/net10.0/ardopwin-harness.dll arq-script ../../tests/vectors/ardop_win_arq/arq_cases.json
 ```
 
 `busy-table` runs `UpdateBusyDetector`'s FFT and the unmodified
@@ -48,6 +49,13 @@ period by reflection: the detector then runs on capture time.
 `fec-table` runs `StartFEC` and then `GetNextFrame` after each play, as
 `MainPoll` does, recording every frame on the air (see `Harness/Fec.vb`).
 `bytDataToSend` is a global in upstream, so each case empties it first.
+
+`arq-script` feeds one TNC decoded frames through the private
+`ProcessRcvdARQFrame` and calls `GetNextFrame`, with no audio, recording
+the host commands and data, the frames `SendFrame` was given and the
+protocol state after each step (see `Harness/Arq.vb`). VB's `Rnd` state is
+per process, so each case resets it by reflection on `ProjectData`; each
+case stops the protocol's timers when it ends.
 
 On .NET 10 the harness registers `CodePagesEncodingProvider`: upstream's
 debug logging calls `Chr()` on bytes 128-255, which .NET Framework maps

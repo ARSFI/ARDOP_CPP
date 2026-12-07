@@ -120,6 +120,17 @@ table now that it registers the ANSI code pages (before that, upstream's
 debug log threw on the second 16QAM frame; see docs/PORTING.md). The C++
 `Modem` reproduces every play, host command and final state.
 
+## `ardop_win_arq/` (recorded 2026-12-06)
+
+`arq_cases.json`: 12 scripted ARQ exchanges (253 steps, 126 frames sent),
+IRSNegotiateBW for all 8 bandwidth settings x 8 ConReq types, and 8
+GenerateSessionID pairs (`ardopwin-harness arq-script`; see
+docs/VECTORS.md), recorded with the `net35` x86 harness on .NET Framework
+3.5. The .NET 10 build gives the same table apart from the wall-clock
+timestamps in some STATUS text. The C++ `Modem` matches every step except
+17 listed field differences, all from adopted classic fixes
+(`tests/arq_conformance_tests.cpp`).
+
 ## Windows confirmation
 
 Confirmed on Windows on 2026-12-06 under the runtime 1.0.2.9 shipped on:
