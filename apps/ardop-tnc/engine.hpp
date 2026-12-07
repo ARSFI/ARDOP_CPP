@@ -26,6 +26,7 @@
 namespace ardop::tnc {
 
 struct Setup;  // setup.hpp
+struct RadioSetup;  // radio_setup.hpp
 class IniFile;
 
 struct EngineOptions {
@@ -86,6 +87,14 @@ public:
     /// The setup form closed without OK: Main still restarts the sound card
     /// when nothing has been captured for 5 s.
     void setupCancelled();
+    /// The radio form's values (Radio.ShowPropertyValues).
+    [[nodiscard]] RadioSetup radioSetup() const;
+    /// The radio form's "Save to ini File" (btnUpdate_Click, then Main's
+    /// RadioMenu click): with radio control on, the new port settings, the
+    /// radio closed and, as radio control is on, its ports opened again;
+    /// with it off, RCB.RadioControl only (the open ports stay open, as
+    /// upstream's objRadio does, but PTT goes back to the host).
+    void applyRadioSetup(const RadioSetup& setup);
     /// Called each time the sound card has started (to log what opened).
     void setCodecStartedHook(std::function<void()> hook) { onCodecStarted_ = std::move(hook); }
 

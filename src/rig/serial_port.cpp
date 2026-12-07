@@ -1,5 +1,6 @@
 #include "ardop/rig/serial_port.hpp"
 
+#include <algorithm>
 #include <cctype>
 
 #ifdef _WIN32
@@ -20,6 +21,7 @@
 
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #endif
 
 namespace ardop::rig {
@@ -32,7 +34,73 @@ bool isSerialPortName(std::string_view name) noexcept {
 #endif
 }
 
+bool serialPortNameLess(std::string_view a, std::string_view b) noexcept {
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    std::size_t i = 0;
+    std::size_t j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (digit(a[i]) && digit(b[j])) {
+            // Compare the two numbers: fewer significant digits is smaller.
+            auto si = i;
+            auto sj = j;
+            while (si < a.size() && a[si] == '0') ++si;
+            while (sj < b.size() && b[sj] == '0') ++sj;
+            auto ei = si;
+            auto ej = sj;
+            while (ei < a.size() && digit(a[ei])) ++ei;
+            while (ej < b.size() && digit(b[ej])) ++ej;
+            if (ei - si != ej - sj) return ei - si < ej - sj;
+            const auto na = a.substr(si, ei - si);
+            const auto nb = b.substr(sj, ej - sj);
+            if (na != nb) return na < nb;
+            i = ei;
+            j = ej;
+            continue;
+        }
+        if (a[i] != b[j]) return a[i] < b[j];
+        ++i;
+        ++j;
+    }
+    return a.size() - i < b.size() - j;
+}
+
+namespace {
+
+std::vector<std::string> sortedUnique(std::vector<std::string> names) {
+    std::ranges::sort(names, serialPortNameLess);
+    const auto [first, last] = std::ranges::unique(names);
+    names.erase(first, last);
+    return names;
+}
+
+}  // namespace
+
 #ifdef _WIN32
+
+std::vector<std::string> serialPortNames() {
+    std::vector<std::string> names;
+    HKEY key{};
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DEVICEMAP\\SERIALCOMM", 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return names;
+    for (DWORD index = 0;; ++index) {
+        wchar_t valueName[256];
+        DWORD valueNameLength = 256;
+        wchar_t data[256];
+        DWORD dataBytes = sizeof(data) - sizeof(wchar_t);
+        DWORD type = 0;
+        const LONG rc = RegEnumValueW(key, index, valueName, &valueNameLength, nullptr, &type,
+                                      reinterpret_cast<BYTE*>(data), &dataBytes);
+        if (rc == ERROR_NO_MORE_ITEMS) break;
+        if (rc != ERROR_SUCCESS || type != REG_SZ) continue;
+        data[dataBytes / sizeof(wchar_t)] = L'\0';
+        std::string name;
+        for (const wchar_t* c = data; *c != L'\0'; ++c)
+            if (*c < 0x80) name += static_cast<char>(*c);  // "COMn"
+        if (!name.empty()) names.push_back(std::move(name));
+    }
+    RegCloseKey(key);
+    return sortedUnique(std::move(names));
+}
 
 std::string resolveSerialPortName(std::string_view name) {
     if (name.starts_with("\\\\.\\")) return std::string(name);
@@ -117,6 +185,27 @@ bool equalIgnoringCase(std::string_view a, std::string_view b) {
 }
 
 }  // namespace
+
+std::vector<std::string> serialPortNames() {
+    namespace fs = std::filesystem;
+    std::vector<std::string> names;
+    std::error_code ec;
+#ifdef __APPLE__
+    for (fs::directory_iterator it("/dev", ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        if (name.starts_with("cu.")) names.push_back("/dev/" + name);
+    }
+#else
+    for (fs::directory_iterator it("/sys/class/tty", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e2;
+        // Virtual consoles and pseudo-terminals have no device behind them.
+        if (!fs::exists(it->path() / "device", e2)) continue;
+        const auto name = it->path().filename().string();
+        if (fs::exists("/dev/" + name, e2)) names.push_back("/dev/" + name);
+    }
+#endif
+    return sortedUnique(std::move(names));
+}
 
 std::string resolveSerialPortName(std::string_view name) {
     std::string path(name);

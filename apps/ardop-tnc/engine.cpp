@@ -1,5 +1,6 @@
 #include "engine.hpp"
 
+#include "radio_setup.hpp"
 #include "setup.hpp"
 
 #include <algorithm>
@@ -64,6 +65,7 @@ Setup Engine::setup(const IniFile& ini) const {
 void Engine::applySetup(const Setup& before, const Setup& after, std::uint16_t tcpPort) {
     tnc::applySetup(after, tcpPort, modem_.settings(), options_.hostSettings, options_.tcp);
     restartAfterSetup(devicesChanged(before, after));
+    options_.hostSettings.radio.menu = modem_.settings().radioControl;  // RadioMenu.Enabled
     if (modem_.settings().radioControl && !options_.hostSettings.radio.present) {
         options_.hostSettings.radio.present = true;
         std::string fault;
@@ -72,6 +74,19 @@ void Engine::applySetup(const Setup& before, const Setup& after, std::uint16_t t
 }
 
 void Engine::setupCancelled() { restartAfterSetup(false); }
+
+RadioSetup Engine::radioSetup() const { return loadRadioSetup(modem_.settings(), options_.hostSettings); }
+
+void Engine::applyRadioSetup(const RadioSetup& setup) {
+    tnc::applyRadioSetup(setup, modem_.settings(), options_.hostSettings);
+    if (!setup.radioControl) return;  // DialogResult is not OK
+    // objRadio.CloseRadio, objRadio = Nothing; then, radio control being
+    // on, a new Radio and InitRadioPorts.
+    radio_.close();
+    options_.hostSettings.radio.present = true;
+    std::string fault;
+    initRadioPorts(fault);  // a port that will not open is logged there
+}
 
 void Engine::restartAfterSetup(bool devicesChanged) {
     // BasicSetupToolStripMenuItem_Click: DialogResult.OK, or more than 5 s
