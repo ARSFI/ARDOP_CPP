@@ -14,15 +14,38 @@
 #include "ardop/display/status.hpp"
 #include "canvas_widget.hpp"
 #include "engine_thread.hpp"
+#include "ini_file.hpp"
 
 class QAction;
 
+namespace ardop::audio {
+class DevicePort;
+}
+
 namespace ardop::gui {
+
+/// The window's settings: the INI file it shares with the engine's start
+/// (Main.objIniFile) and the log folder the Logs menu opens.
+struct GuiConfig {
+    tnc::IniFile ini;
+    std::string iniPath;
+    QString logDir;
+    /// INIFile.Flush; false (and a message) if the file cannot be written.
+    bool save(QWidget* parent);
+    /// Display Waterfall / Display Spectrum as a mode (waterfall first).
+    [[nodiscard]] display::GraphMode graphMode() const;
+};
 
 class MainWindow final : public QMainWindow {
 public:
-    MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QString hostText,
-               display::GraphMode mode = display::GraphMode::waterfall);
+    /// `soundCard` lists the devices for the setup form (null: no sound card).
+    MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QString hostText, GuiConfig& config,
+               audio::DevicePort* soundCard);
+
+    /// Main_Load: the last position (Top, Left) if it is on a screen.
+    void restorePosition();
+    /// File > Virtual TNC Setup (BasicSetupToolStripMenuItem_Click).
+    void openSetup();
 
     /// Drain the queue into the display (tmrPoll); thread-safe to request
     /// from the worker with requestDrain().
@@ -34,7 +57,9 @@ protected:
 
 private:
     void buildMenus();
-    void setGraphMode(display::GraphMode mode);
+    void setGraphMode(display::GraphMode mode, bool save);
+    void openLogs();
+    void sendCwId();
     void refresh();
     void sendId();
     void sendTwoTone();
@@ -43,6 +68,8 @@ private:
 
     tnc::EngineThread& engine_;
     tnc::EventQueue& queue_;
+    GuiConfig& config_;
+    audio::DevicePort* soundCard_;
     display::StatusDisplay display_;
     QTimer poll_;
 

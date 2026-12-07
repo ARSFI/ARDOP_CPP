@@ -1,9 +1,16 @@
 // ardop-gui: the TNC with ARDOP_Win's window.  Same command line, INI file
-// and host interface as ardop-tnc; the engine runs on a worker thread and
-// the window shows its monitor feed.
+// format and host interface as ardop-tnc; the engine runs on a worker
+// thread and the window shows its monitor feed.
+//
+// ARDOP_Win keeps "ARDOP_Win TNC.ini" and a Logs folder beside the program;
+// here they are in the user's application data folder (an app bundle or
+// Program Files is not writable): --ini and --log still choose others.
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QTimer>
 #include <chrono>
 #include <cstdio>
@@ -22,8 +29,35 @@
 #include "engine_thread.hpp"
 #include "main_window.hpp"
 #include "options.hpp"
+#include "setup.hpp"
 
 namespace {
+
+/// Where ARDOP_Win's files go for this user: Application Support on macOS,
+/// the config folder elsewhere (%LOCALAPPDATA%, ~/.config).
+QString dataDir() {
+#ifdef __APPLE__
+    const auto where = QStandardPaths::AppDataLocation;
+#else
+    const auto where = QStandardPaths::AppConfigLocation;
+#endif
+    const QString dir = QStandardPaths::writableLocation(where);
+    QDir().mkpath(dir);
+    return dir;
+}
+
+std::string utcDate() {
+    const auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &t);
+#else
+    gmtime_r(&t, &tm);
+#endif
+    char text[16];
+    std::strftime(text, sizeof text, "%Y%m%d", &tm);
+    return text;
+}
 
 std::string timestamp() {
     const auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
@@ -46,7 +80,9 @@ int main(int argc, char** argv) {
 
     std::vector<std::string_view> args(argv + 1, argv + argc);
     std::string error;
-    auto cl = ardop::tnc::parseCommandLine(args, error);
+    const QString base = dataDir();
+    const std::string defaultIni = QDir(base).filePath(QStringLiteral("ARDOP_Win TNC.ini")).toStdString();
+    auto cl = ardop::tnc::parseCommandLine(args, error, defaultIni);
     if (!cl) {
         std::println(stderr, "ardop-gui: {}\n\n{}", error, ardop::tnc::usage());
         QMessageBox::critical(nullptr, QStringLiteral("ARDOP TNC"), QString::fromStdString(error));
@@ -61,9 +97,27 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // The window's settings: the same file the engine's settings came from.
+    ardop::gui::GuiConfig config;
+    config.iniPath = cl->iniPath;
+    config.ini.load(config.iniPath);
+    config.logDir = QDir(base).filePath(QStringLiteral("Logs"));
+
+    // The log: --log, or one file a day (UTC) in Logs, as ARDOP_Win's.
     std::ofstream logFile;
-    if (!cl->logPath.empty()) logFile.open(cl->logPath, std::ios::app);
-    const auto fileLog = [&logFile](std::string_view text) {
+    std::string logDate;
+    const std::string fixedLog = cl->logPath;
+    if (!fixedLog.empty()) config.logDir = QFileInfo(QString::fromStdString(fixedLog)).absolutePath();
+    const std::string logDir = config.logDir.toStdString();
+    const auto fileLog = [&logFile, &logDate, fixedLog, logDir](std::string_view text) {
+        if (fixedLog.empty() && utcDate() != logDate) {
+            logDate = utcDate();
+            logFile.close();
+            QDir().mkpath(QString::fromStdString(logDir));
+            logFile.open(logDir + "/ARDOP_TNC_" + logDate + ".log", std::ios::app);
+        } else if (!fixedLog.empty() && !logFile.is_open()) {
+            logFile.open(fixedLog, std::ios::app);
+        }
         if (!logFile.is_open()) return;
         logFile << timestamp() << ' ' << text << '\n';
         logFile.flush();
@@ -94,17 +148,26 @@ int main(int argc, char** argv) {
     });
 
     ardop::gui::MainWindow window(engine, queue,
-                                  QStringLiteral("TCPIP %1:%2").arg(QString::fromStdString(tcp.address)).arg(tcp.port));
+                                  QStringLiteral("TCPIP %1:%2").arg(QString::fromStdString(tcp.address)).arg(tcp.port),
+                                  config, soundCard);
     queue.setNotify([&window] { window.requestDrain(); });
     queue.pushLog(std::string(ardop::versionDescription()));
+    queue.pushLog("Settings: " + config.iniPath);
     if (!engine.start(error)) {
         QMessageBox::critical(nullptr, QStringLiteral("ARDOP TNC"),
                               QStringLiteral("Cannot open the host interface: %1").arg(QString::fromStdString(error)));
         return 1;
     }
-    window.show();
+    window.restorePosition();
+    // StartMinimized: ARDOP_Win 1.0.2.9 reads it but never applies it.
+    if (config.ini.getBoolean(ardop::tnc::kIniSection, "StartMinimized", false))
+        window.showMinimized();
+    else
+        window.show();
     // For documentation and checks: ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]
-    // saves the window after that long (default 5 s) and closes it.
+    // saves the window after that long (default 5 s) and closes it; with
+    // ARDOP_GUI_SNAPSHOT_SETUP set, the setup form opens after 1 s and is
+    // saved too, as <file>-setup.png, then abandoned.
     if (const char* snapshot = std::getenv("ARDOP_GUI_SNAPSHOT")) {
         QString path = QString::fromLocal8Bit(snapshot);
         int seconds = 5;
@@ -112,7 +175,15 @@ int main(int argc, char** argv) {
             seconds = path.mid(colon + 1).toInt();
             path.truncate(colon);
         }
+        if (std::getenv("ARDOP_GUI_SNAPSHOT_SETUP") != nullptr)
+            QTimer::singleShot(1000, &window, [&window] { window.openSetup(); });
         QTimer::singleShot(seconds * 1000, &window, [&window, path] {
+            if (auto* dialog = QApplication::activeModalWidget()) {
+                QString setupPath = path;
+                setupPath.insert(setupPath.lastIndexOf('.'), QStringLiteral("-setup"));
+                dialog->grab().save(setupPath);
+                dialog->close();
+            }
             window.drain();
             window.grab().save(path);
             window.close();

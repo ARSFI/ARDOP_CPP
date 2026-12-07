@@ -8,7 +8,9 @@ add_executable(ardop-gui
     main_window.cpp
     main_window.hpp
     canvas_widget.cpp
-    canvas_widget.hpp)
+    canvas_widget.hpp
+    setup_dialog.cpp
+    setup_dialog.hpp)
 set_target_properties(ardop-gui PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_BUNDLE_NAME "ARDOP TNC"

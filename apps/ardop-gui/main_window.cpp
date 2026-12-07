@@ -4,15 +4,23 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QScreen>
 #include <QStatusBar>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <string>
 
+#include "ardop/audio/device_port.hpp"
 #include "ardop/core/version.hpp"
+#include "setup.hpp"
+#include "setup_dialog.hpp"
 
 namespace ardop::gui {
 
@@ -49,6 +57,12 @@ QLabel* framedLabel(QWidget* parent, const QString& accessibleName, int minWidth
     return l;
 }
 
+QStringList toQt(const std::vector<std::string>& names) {
+    QStringList out;
+    for (const auto& n : names) out << QString::fromStdString(n);
+    return out;
+}
+
 QLabel* caption(QWidget* parent, const QString& text, QWidget* buddy) {
     auto* l = new QLabel(text, parent);
     l->setBuddy(buddy);
@@ -57,8 +71,22 @@ QLabel* caption(QWidget* parent, const QString& text, QWidget* buddy) {
 
 }  // namespace
 
-MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QString hostText, display::GraphMode mode)
-    : engine_(engine), queue_(queue), display_(mode) {
+bool GuiConfig::save(QWidget* parent) {
+    if (iniPath.empty() || ini.save(iniPath)) return true;
+    QMessageBox::warning(parent, QStringLiteral("ARDOP TNC"),
+                         QStringLiteral("Cannot write the settings file %1").arg(QString::fromStdString(iniPath)));
+    return false;
+}
+
+display::GraphMode GuiConfig::graphMode() const {
+    if (ini.getBoolean(tnc::kIniSection, "Display Waterfall", true)) return display::GraphMode::waterfall;
+    if (ini.getBoolean(tnc::kIniSection, "Display Spectrum", false)) return display::GraphMode::spectrum;
+    return display::GraphMode::off;
+}
+
+MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QString hostText, GuiConfig& config,
+                       audio::DevicePort* soundCard)
+    : engine_(engine), queue_(queue), config_(config), soundCard_(soundCard), display_(config.graphMode()) {
     setWindowTitle(QStringLiteral("ARDOP TNC %1").arg(QString::fromUtf8(kVersion.data(), static_cast<qsizetype>(kVersion.size()))));
 
     auto* central = new QWidget(this);
@@ -129,7 +157,7 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
     statusBar()->addWidget(activity_);
 
     buildMenus();
-    setGraphMode(mode);
+    setGraphMode(config_.graphMode(), false);
     refresh();
 
     // tmrPoll is 40 ms upstream; here the queue also wakes the window.
@@ -140,8 +168,20 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
 
 void MainWindow::buildMenus() {
     auto* file = menuBar()->addMenu(tr("&File"));
+    auto* setup = file->addAction(tr("Virtual TNC &Setup..."));
+    setup->setMenuRole(QAction::PreferencesRole);
+    setup->setShortcut(QKeySequence::Preferences);
+    connect(setup, &QAction::triggered, this, [this] { openSetup(); });
+    auto* about = file->addAction(tr("&About"));
+    about->setMenuRole(QAction::AboutRole);
+    connect(about, &QAction::triggered, this, [this] {
+        QMessageBox::about(this, tr("About ARDOP TNC"),
+                           QString::fromUtf8(versionDescription().data(), static_cast<qsizetype>(versionDescription().size())));
+    });
+    file->addSeparator();
     auto* close = file->addAction(tr("&Close"));
     close->setShortcut(QKeySequence::Quit);
+    close->setMenuRole(QAction::QuitRole);
     connect(close, &QAction::triggered, this, &QWidget::close);
 
     auto* graphics = menuBar()->addMenu(tr("&Graphics"));
@@ -153,26 +193,40 @@ void MainWindow::buildMenus() {
         a->setCheckable(true);
         group->addAction(a);
     }
-    connect(waterfallAction_, &QAction::triggered, this, [this] { setGraphMode(display::GraphMode::waterfall); });
-    connect(spectrumAction_, &QAction::triggered, this, [this] { setGraphMode(display::GraphMode::spectrum); });
-    connect(disableAction_, &QAction::triggered, this, [this] { setGraphMode(display::GraphMode::off); });
+    connect(waterfallAction_, &QAction::triggered, this, [this] { setGraphMode(display::GraphMode::waterfall, true); });
+    connect(spectrumAction_, &QAction::triggered, this, [this] { setGraphMode(display::GraphMode::spectrum, true); });
+    connect(disableAction_, &QAction::triggered, this, [this] { setGraphMode(display::GraphMode::off, true); });
 
     auto* send = menuBar()->addMenu(tr("&Send"));
     sendMenu_ = send->menuAction();
     connect(send->addAction(tr("&ID Frame")), &QAction::triggered, this, [this] { sendId(); });
-    connect(send->addAction(tr("50 Baud &Two Tone Test")), &QAction::triggered, this, [this] { sendTwoTone(); });
+    connect(send->addAction(tr("50 Baud &Two tone Test")), &QAction::triggered, this, [this] { sendTwoTone(); });
+    connect(send->addAction(tr("&CWID (FSK)")), &QAction::triggered, this, [this] { sendCwId(); });
     send->addSeparator();
     connect(send->addAction(tr("&Abort")), &QAction::triggered, this, [this] { abort(); });
 
-    auto* help = menuBar()->addMenu(tr("&Help"));
-    connect(help->addAction(tr("&About ARDOP TNC")), &QAction::triggered, this, [this] {
-        QMessageBox::about(this, tr("About ARDOP TNC"),
-                           QString::fromUtf8(versionDescription().data(), static_cast<qsizetype>(versionDescription().size())));
-    });
+    auto* logs = menuBar()->addMenu(tr("&Logs"));
+    connect(logs->addAction(tr("&View Log File...")), &QAction::triggered, this, [this] { openLogs(); });
 }
 
-void MainWindow::setGraphMode(display::GraphMode mode) {
+void MainWindow::restorePosition() {
+    const int top = config_.ini.getInteger(tnc::kIniSection, "Top", 100);
+    const int left = config_.ini.getInteger(tnc::kIniSection, "Left", 100);
+    const QRect wanted(left, top, width(), height());
+    for (const auto* screen : QGuiApplication::screens()) {
+        if (screen->geometry().contains(wanted)) {
+            move(left, top);
+            return;
+        }
+    }
+}
+
+void MainWindow::setGraphMode(display::GraphMode mode, bool save) {
     display_.setGraphMode(mode);
+    if (save) {  // WaterfallToolStripMenuItem_Click and the others
+        tnc::writeGraphics(mode == display::GraphMode::waterfall, mode == display::GraphMode::spectrum, config_.ini);
+        config_.save(this);
+    }
     waterfallAction_->setChecked(mode == display::GraphMode::waterfall);
     spectrumAction_->setChecked(mode == display::GraphMode::spectrum);
     disableAction_->setChecked(mode == display::GraphMode::off);
@@ -225,6 +279,55 @@ void MainWindow::sendTwoTone() {
     });
 }
 
+void MainWindow::sendCwId() {
+    engine_.post([](tnc::Engine& e) { e.modem().sendFskCwId(); });
+}
+
+void MainWindow::openSetup() {
+    // BasicSetup_Load reads MCB on the TNC's thread; the device lists come
+    // from the sound card there too.
+    struct Loaded {
+        tnc::Setup setup;
+        std::vector<std::string> capture, playback;
+    };
+    auto loaded = engine_.call([ini = config_.ini, card = soundCard_](tnc::Engine& e) {
+        Loaded l{e.setup(ini), {}, {}};
+        if (card != nullptr) {
+            l.capture = card->captureNames();
+            l.playback = card->playbackNames();
+        }
+        return l;
+    });
+    if (!loaded) {
+        QMessageBox::warning(this, tr("ARDOP TNC"), tr("The TNC is not running."));
+        return;
+    }
+    SetupDialog dialog(loaded->setup, toQt(loaded->capture), toQt(loaded->playback), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        engine_.post([](tnc::Engine& e) { e.setupCancelled(); });
+        return;
+    }
+    const auto after = dialog.setup();
+    const auto port = dialog.tcpPort();
+    tnc::writeSetup(after, port, config_.ini);
+    config_.save(this);
+    engine_.post([before = loaded->setup, after, port](tnc::Engine& e) { e.applySetup(before, after, port); });
+    setGraphMode(after.displayWaterfall  ? display::GraphMode::waterfall
+                 : after.displaySpectrum ? display::GraphMode::spectrum
+                                         : display::GraphMode::off,
+                 false);
+}
+
+void MainWindow::openLogs() {
+    // HelpToolStripMenuItem1_Click: pick log files, open the first.
+    QDir().mkpath(config_.logDir);
+    const auto files = QFileDialog::getOpenFileNames(this, tr("Select a Log File to View..."), config_.logDir,
+                                                     tr("Log File(.log;.txt) (*.log *.txt)"));
+    if (files.isEmpty()) return;
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(files.front())))
+        QMessageBox::information(this, tr("ARDOP TNC"), tr("Cannot open %1").arg(files.front()));
+}
+
 void MainWindow::abort() {
     // AbortToolStripMenuItem_Click: confirm, then Abort.
     const auto state = display_.protocolState();
@@ -252,6 +355,11 @@ void MainWindow::waterfallClicked(int column) {
 void MainWindow::closeEvent(QCloseEvent* event) {
     poll_.stop();
     engine_.stop();  // Main_FormClosing: the engine shuts the host link and sound card on its thread
+    if (!isMinimized() && !isMaximized() && !isFullScreen()) {
+        config_.ini.writeInteger(tnc::kIniSection, "Top", y());
+        config_.ini.writeInteger(tnc::kIniSection, "Left", x());
+    }
+    config_.save(this);
     event->accept();
 }
 

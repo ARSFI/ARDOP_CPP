@@ -37,8 +37,15 @@ cmake --build build/gui --target ardop-gui
 ```
 
 `ardop-gui` takes the same command line, INI file and host interface as
-`ardop-tnc`. `ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]` saves the window
-after that many seconds (default 5) and quits; with
+`ardop-tnc`. It keeps its settings in `ARDOP_Win TNC.ini` (ARDOP_Win's
+format, so an existing file can be copied in) and a log a day in `Logs`,
+both in the user's application data folder (`~/Library/Application
+Support/ARDOP TNC` on macOS, `%LOCALAPPDATA%\ARDOP TNC` on Windows,
+`~/.config/ARDOP TNC` on Linux); `--ini` and `--log` choose others.
+
+`ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]` saves the window after that
+many seconds (default 5) and quits; with `ARDOP_GUI_SNAPSHOT_SETUP=1` the
+setup form is saved too, as `<file>-setup.png`. With
 `QT_QPA_PLATFORM=offscreen` this checks the window without a display.
 
 ## Layout
