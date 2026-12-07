@@ -11,7 +11,7 @@ the GUI app.
 | doctest 2.4.12 | tests only, not shipped | MIT | In use |
 | ardopcf test captures | tests only, not shipped | MIT (ardopcf: Rick Muething, John Wiseman, Peter LaRue) | In use |
 | pocketfft | core | BSD-3-Clause | Planned (M2) |
-| miniaudio | audio | Public domain or MIT-0 | Planned (M4) |
+| miniaudio 0.11.26 (David Reid) | audio | Public domain (Unlicense) or MIT-0, at our choice: MIT-0 | In use (M4 slice 4; `cmake/ArdopMiniaudio.cmake`, pinned by SHA-256) |
 | Qt 6 (Core, Gui, Widgets) | ardop-gui | LGPLv3, linked dynamically | Planned (M5) |
 
 ## Reed-Solomon (Simon Rockliff)

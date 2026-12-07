@@ -110,10 +110,16 @@ std::string usage() {
            "  --port <n>              command port (default 8515)\n"
            "  --address <ip>          address to listen on (default 127.0.0.1)\n"
            "  --keep-listening        stay up when the host disconnects (ARDOP_Win exits)\n"
+           "  --capture <name>        capture device (default: the system's; the host's\n"
+           "                          CAPTURE command and the INI file also set it)\n"
+           "  --playback <name>       playback device (likewise PLAYBACK)\n"
+           "  --list-devices          list the sound devices and exit\n"
+           "  --audio null            no sound card (silence in, nothing out)\n"
            "  --log <file>            write the log there instead of stderr\n"
            "  --version, --help\n"
            "\n"
-           "Audio: null (no sound card yet; device audio arrives in a later release).\n";
+           "A device name matches on the part in parentheses, ignoring case, as\n"
+           "ARDOP_Win does: \"USB AUDIO CODEC\" selects \"Microphone (USB Audio CODEC)\".\n";
 }
 
 std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args, std::string& error) {
@@ -121,7 +127,7 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
     c.engine.settings.protocolMode = protocol::ProtocolMode::fec;  // INI default "FEC"
     std::optional<std::pair<int, std::string>> hostLaunch;
     std::optional<int> port;
-    std::optional<std::string> address;
+    std::optional<std::string> address, captureDevice, playbackDevice;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const auto arg = args[i];
         const auto value = [&](std::string_view name) -> std::optional<std::string_view> {
@@ -164,6 +170,21 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
             const auto v = value(arg);
             if (!v) return std::nullopt;
             address = std::string(*v);
+        } else if (arg == "--capture" || arg == "--playback") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            (arg == "--capture" ? captureDevice : playbackDevice) = std::string(*v);
+        } else if (arg == "--list-devices") {
+            c.listDevices = true;
+        } else if (arg == "--audio") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            if (*v == "null") {
+                c.nullAudio = true;
+            } else if (*v != "device") {
+                error = "--audio takes null or device";
+                return std::nullopt;
+            }
         } else if (arg == "--keep-listening") {
             c.engine.exitWhenHostLeaves = false;
         } else if (arg == "--log") {
@@ -193,6 +214,8 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
     }
     if (port) c.engine.tcp.port = static_cast<std::uint16_t>(*port);
     if (address) c.engine.tcp.address = *address;
+    if (captureDevice) c.engine.hostSettings.captureDevice = *captureDevice;
+    if (playbackDevice) c.engine.hostSettings.playbackDevice = *playbackDevice;
     return c;
 }
 

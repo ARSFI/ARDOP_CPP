@@ -192,6 +192,17 @@ TEST_CASE("ardop-tnc: command line as a host launches ARDOP_Win") {
     CHECK_FALSE(tnc::parseCommandLine({"--bogus"}, error));
     CHECK(error.find("--bogus") != std::string::npos);
     CHECK_FALSE(tnc::parseCommandLine({"--port"}, error));
+
+    c = tnc::parseCommandLine({"--capture", "USB Audio CODEC", "--playback", "Speakers (USB Audio CODEC)", "--audio", "null"},
+                              error);
+    REQUIRE(c);
+    CHECK(c->engine.hostSettings.captureDevice == "USB Audio CODEC");
+    CHECK(c->engine.hostSettings.playbackDevice == "Speakers (USB Audio CODEC)");
+    CHECK(c->nullAudio);
+    CHECK_FALSE(tnc::parseCommandLine({"--audio", "pulse"}, error));
+    c = tnc::parseCommandLine({"--list-devices"}, error);
+    REQUIRE(c);
+    CHECK(c->listDevices);
 }
 
 TEST_CASE("ardop-tnc: settings from ARDOP_Win's INI file") {
@@ -219,4 +230,72 @@ TEST_CASE("ardop-tnc: settings from ARDOP_Win's INI file") {
     CHECK(o.tcp.port == 8520);
     CHECK(o.tcp.address == "0.0.0.0");
     CHECK(o.settings.fecMode == "4PSK.500.100");  // untouched default
+}
+
+namespace {
+
+// An audio port that can fail or go quiet on demand.
+struct FlakyPort final : audio::AudioPort {
+    bool running = false, broken = false, quiet = false;
+    int starts = 0;
+    std::string capture, playback;
+    std::size_t readCapture(std::span<std::int16_t> out) override {
+        if (!running || quiet) return 0;
+        const auto n = std::min<std::size_t>(out.size(), 120);
+        std::fill_n(out.begin(), n, std::int16_t{0});
+        return n;
+    }
+    std::size_t writePlayback(std::span<const std::int16_t> s) override { return s.size(); }
+    std::size_t playbackPending() const override { return 0; }
+    bool start(std::string&) override {
+        ++starts;
+        running = true;
+        broken = false;
+        return true;
+    }
+    void stop() override { running = false; }
+    void selectDevices(std::string_view c, std::string_view p) override {
+        capture = c;
+        playback = p;
+    }
+    bool failed() const override { return broken; }
+};
+
+}  // namespace
+
+TEST_CASE("ardop-tnc: a sound device that stops, or goes quiet for 10 s, is restarted") {
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    FlakyPort port;
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.hostSettings.captureDevice = "USB AUDIO CODEC";
+    tnc::Engine e(o, port, [&] { return t; });
+    std::string error;
+    REQUIRE(e.start(error));
+    const auto run = [&](std::chrono::milliseconds span) {
+        for (const auto end = t + span; t < end; t += 10ms) e.service(0ms);
+    };
+    run(100ms);
+    REQUIRE(port.starts == 1);
+    CHECK(port.capture == "USB AUDIO CODEC");  // MCB.CaptureDevice reaches the port
+
+    port.broken = true;  // unplugged
+    run(100ms);
+    CHECK_FALSE(e.codecRunning());
+    CHECK(e.modem().protocolState() == protocol::ProtocolState::offline);
+    run(2s);
+    CHECK(port.starts == 2);
+    CHECK(e.codecRunning());
+    CHECK(e.modem().protocolState() == protocol::ProtocolState::disc);
+
+    port.quiet = true;  // no samples
+    run(9s);
+    CHECK(e.codecRunning());
+    run(2s);
+    CHECK_FALSE(e.codecRunning());
+    port.quiet = false;
+    run(1500ms);
+    CHECK(port.starts == 3);
+    CHECK(e.codecRunning());
 }

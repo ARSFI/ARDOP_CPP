@@ -20,6 +20,8 @@ struct CommandLine {
     EngineOptions engine;
     std::string iniPath;  // empty: none
     std::string logPath;  // empty: stderr
+    bool nullAudio = false;    // --audio null: no sound card
+    bool listDevices = false;  // --list-devices
     bool showVersion = false;
     bool showHelp = false;
 };

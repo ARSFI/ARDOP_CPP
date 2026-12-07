@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ardop/audio/device_port.hpp"
 #include "ardop/audio/paced_port.hpp"
 #include "ardop/core/version.hpp"
 #include "engine.hpp"
@@ -56,6 +57,15 @@ int main(int argc, char** argv) {
         std::println("{}", ardop::versionDescription());
         return 0;
     }
+    if (cl->listDevices) {
+        ardop::audio::DevicePort devices;
+        std::println("Capture devices:");
+        for (const auto& name : devices.captureNames()) std::println("  {}", name);
+        std::println("Playback devices:");
+        for (const auto& name : devices.playbackNames()) std::println("  {}", name);
+        if (const auto backend = devices.backendName(); !backend.empty()) std::println("(via {})", backend);
+        return 0;
+    }
 
     std::ofstream logFile;
     if (!cl->logPath.empty()) {
@@ -78,8 +88,19 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
 
-    ardop::audio::PacedAudioPort audio;  // null audio until device backends arrive
+    ardop::audio::PacedAudioPort nullAudio;
+    ardop::audio::DevicePort soundCard;
+    ardop::audio::AudioPort& audio = cl->nullAudio ? static_cast<ardop::audio::AudioPort&>(nullAudio) : soundCard;
     ardop::tnc::Engine engine(cl->engine, audio, {}, log);
+    engine.setCodecStartedHook([&] {
+        if (cl->nullAudio) {
+            log("Codec started: null audio");
+            return;
+        }
+        log("Codec started (" + soundCard.backendName() + "): capture \"" + soundCard.openCaptureName() + "\" at " +
+            std::to_string(soundCard.captureRate()) + " Hz, playback \"" + soundCard.openPlaybackName() + "\" at " +
+            std::to_string(soundCard.playbackRate()) + " Hz");
+    });
     log(std::string(ardop::versionDescription()));
     if (!engine.start(error)) {
         log("Cannot open the host interface: " + error);

@@ -38,9 +38,9 @@ bool Engine::start(std::string& error) {
     if (!server_.listen(error)) return false;
     log("Host interface on " + options_.tcp.address + " ports " + std::to_string(server_.commandPort()) + "," +
         std::to_string(server_.dataPort()));
-    started_ = clock_();
-    nextPoll_ = started_ + protocol::Modem::kPollInterval;
-    codecStartPending_ = options_.codecStartDelay.count() >= 0;
+    const auto now = clock_();
+    nextPoll_ = now + protocol::Modem::kPollInterval;
+    if (options_.codecStartDelay.count() >= 0) codecStartAt_ = now + options_.codecStartDelay;
     return true;
 }
 
@@ -62,11 +62,12 @@ void Engine::service(std::chrono::milliseconds wait) {
     if (!running_) return;
     now = clock_();
 
-    // tmrStartCODEC.
-    if (codecStartPending_ && !codecRunning_ && now - started_ >= options_.codecStartDelay) {
-        codecStartPending_ = false;
+    // tmrStartCODEC (a failed start is tried again in 2 s, as upstream's
+    // restart path does).
+    if (codecStartAt_ && now >= *codecStartAt_) {
+        codecStartAt_.reset();
         std::string fault;
-        if (!startCodec(fault)) log("StartCodec failed: " + fault);
+        if (!startCodec(fault)) codecStartAt_ = now + 2s;
     }
 
     if (codecRunning_) {
@@ -74,10 +75,21 @@ void Engine::service(std::chrono::milliseconds wait) {
         for (;;) {
             const auto n = audio_.readCapture(captureBuffer_);
             if (n == 0) break;
+            lastCapture_ = now;
             modem_.capture(std::span<const std::int16_t>(captureBuffer_).first(n));
             if (n < captureBuffer_.size()) break;
         }
         if (playback_.pump()) modem_.playbackFinished();
+        // The device stopped by itself (HandlePendingPlaybackDeviceFailure),
+        // or MainPoll's "> 10 seconds with no sound card samples".
+        const bool silent = now - lastCapture_ > options_.noSamplesRestart;
+        if (audio_.failed() || silent) {
+            log(silent ? "No sound card samples for 10 s: restarting the codec"
+                       : "The sound device stopped: restarting the codec");
+            std::string fault;
+            stopCodec(fault);
+            codecStartAt_ = now + (silent ? 1s : 2s);
+        }
     }
 
     if (now >= nextPoll_) {
@@ -112,17 +124,21 @@ bool Engine::startCodec(std::string& fault) {
         stopCodec(ignored);
     }
     modem_.resetReceiveBuffersAfterCodecRestart();
+    audio_.selectDevices(options_.hostSettings.captureDevice, options_.hostSettings.playbackDevice);
     if (!audio_.start(fault)) {
         log("StartCodec: " + fault);
         return false;
     }
     codecRunning_ = true;
-    codecStartPending_ = false;
+    codecStartAt_.reset();
+    lastCapture_ = clock_();
+    if (onCodecStarted_) onCodecStarted_();
     modem_.codecStarted();
     return true;
 }
 
 bool Engine::stopCodec(std::string& /*fault*/) {
+    codecStartAt_.reset();
     audio_.stop();
     codecRunning_ = false;
     modem_.codecStopped();

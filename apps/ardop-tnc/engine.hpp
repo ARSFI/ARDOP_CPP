@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,6 +34,9 @@ struct EngineOptions {
     /// the host has (2 s with no command line, 10 s when a host launched
     /// the TNC with "TCPIP port address").  Negative: wait for CODEC TRUE.
     std::chrono::milliseconds codecStartDelay{2000};
+    /// MainPoll restarts the sound card after this long with no captured
+    /// samples (outside OFFLINE).
+    std::chrono::milliseconds noSamplesRestart{10000};
 };
 
 /// A line for the log: what, and the text.
@@ -57,6 +61,8 @@ public:
     [[nodiscard]] host::TcpHostServer& server() noexcept { return server_; }
     [[nodiscard]] const host::HostSettings& hostSettings() const noexcept { return options_.hostSettings; }
     [[nodiscard]] bool codecRunning() const noexcept { return codecRunning_; }
+    /// Called each time the sound card has started (to log what opened).
+    void setCodecStartedHook(std::function<void()> hook) { onCodecStarted_ = std::move(hook); }
 
 private:
     // The Modem's transmitter: frames go to the audio port as it takes
@@ -97,16 +103,17 @@ private:
     audio::AudioPort& audio_;
     Clock clock_;
     LogSink log_;
+    std::function<void()> onCodecStarted_;
     host::TcpHostServer server_;
     host::HostLink link_;
     Playback playback_;
     protocol::Modem modem_;
     host::CommandProcessor processor_;
-    protocol::TimePoint started_{};
     protocol::TimePoint nextPoll_{};
+    std::optional<protocol::TimePoint> codecStartAt_;  // tmrStartCODEC
+    protocol::TimePoint lastCapture_{};                // dttLastSoundCardSample
     bool running_ = true;
     bool codecRunning_ = false;
-    bool codecStartPending_ = false;
     std::vector<std::int16_t> captureBuffer_;
 };
 

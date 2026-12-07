@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace ardop::audio {
 
@@ -42,6 +43,12 @@ public:
     virtual void stop() {}
     /// Drop what is queued for playback (AbortSoundStream).
     virtual void discardPlayback() {}
+    /// MCB.CaptureDevice / PlaybackDevice: the devices the next start()
+    /// opens (empty: the system default).
+    virtual void selectDevices(std::string_view /*capture*/, std::string_view /*playback*/) {}
+    /// The device stopped by itself (unplugged, or the system took it):
+    /// the TNC restarts the codec, as ARDOP_Win's playback-failure path does.
+    [[nodiscard]] virtual bool failed() const { return false; }
     /// CAPTUREDEVICES / PLAYBACKDEVICES: device names, comma separated.
     [[nodiscard]] virtual std::string captureDevices() const { return {}; }
     [[nodiscard]] virtual std::string playbackDevices() const { return {}; }
