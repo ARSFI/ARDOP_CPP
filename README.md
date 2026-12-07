@@ -16,7 +16,7 @@ hosted on winlink.org.
 ## Build
 
 Requires CMake ≥ 3.25 and a C++23 compiler: MSVC 2022 17.10+, GCC 14+,
-Clang 18+ or Apple clang 16+ (Xcode 16+).
+Clang 19+ or Apple clang 16+ (Xcode 16+).
 
 ```bash
 cmake --preset debug

@@ -5,7 +5,10 @@ add_executable(ardop_tests
     vector_corpus_tests.cpp)
 target_link_libraries(ardop_tests PRIVATE ardop::core ardop::audio ardop::options doctest::doctest)
 target_compile_definitions(ardop_tests PRIVATE
-    ARDOP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vectors")
+    ARDOP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vectors"
+    # Include the real standard headers instead of doctest's forward
+    # declarations of std types, which MSVC 19.5x rejects (C5285).
+    DOCTEST_CONFIG_USE_STD_HEADERS)
 
 include("${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake" OPTIONAL RESULT_VARIABLE _ardop_doctest_cmake)
 if(_ardop_doctest_cmake)
