@@ -101,12 +101,18 @@ jobs:
       - name: Install system libraries
         if: matrix.apt
         run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.apt }}
+      # aqtinstall's 7-Zip wheels are not built for the newest Python the
+      # action would pick (3.15 on macOS failed to compile them).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06  # v4.5.0
         with:
           version: '6.8.3'
           arch: ${{ matrix.qt-arch }}
           cache: true
+          setup-python: false
       - name: Configure
         run: cmake --preset ${{ matrix.preset }} -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR"
       - name: Build
