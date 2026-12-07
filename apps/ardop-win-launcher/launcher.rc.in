@@ -1,0 +1,28 @@
+// The launcher's version resource.  scripts/windows/use-ardop-cpp.ps1
+// tells it from ARDOP_Win itself by its ProductName.
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION  @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "ARDOP_CPP"
+            VALUE "FileDescription",  "ARDOP_CPP launcher in place of ARDOP_Win.exe"
+            VALUE "FileVersion",      "@ARDOP_VERSION@"
+            VALUE "InternalName",     "ardop-win-launcher"
+            VALUE "OriginalFilename", "ARDOP_Win.exe"
+            VALUE "ProductName",      "ARDOP_CPP"
+            VALUE "ProductVersion",   "@ARDOP_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

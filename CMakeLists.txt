@@ -47,6 +47,7 @@ add_subdirectory(src/display)
 
 if(ARDOP_BUILD_APPS)
     add_subdirectory(apps/ardop-tnc)
+    add_subdirectory(apps/ardop-win-launcher)
     add_subdirectory(tools/decode)
 endif()
 if(ARDOP_BUILD_GUI)

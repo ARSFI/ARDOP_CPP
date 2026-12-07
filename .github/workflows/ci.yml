@@ -65,7 +65,9 @@ jobs:
   # offscreen with null audio and keeps a snapshot of the window and the
   # setup form and the accessibility tree, to compare the platforms.  Then
   # it builds the unsigned package (cmake/ArdopPackaging.cmake: DMG, ZIP,
-  # or the headless tar.gz on Linux), starts what it unpacks and keeps it.
+  # or the headless tar.gz on Linux), starts what it unpacks and keeps it
+  # (Windows: also the ARDOP_Win.exe launcher in a stand-in Winlink Express
+  # folder).
   gui:
     name: GUI ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -176,7 +178,19 @@ jobs:
               "$root/bin/ardop-tnc.exe" --help | head -1
               : > package.ini
               "$root/bin/ardop-gui.exe" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
-              ls -l package-*.png ;;
+              ls -l package-*.png
+              # The ARDOP_Win.exe launcher, as Winlink Express would start
+              # it, in a stand-in install folder: use-ardop-cpp.ps1 puts it
+              # there, it starts ardop-gui with --data-dir <that folder>, and
+              # -Restore puts the folder's own ARDOP_Win.exe back.
+              mkdir we && cp "$root/bin/ardop-tnc.exe" we/ARDOP_Win.exe
+              pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Install "$(cygpath -w "$PWD/we")"
+              cat we/ardop-cpp.target
+              ARDOP_GUI_SNAPSHOT="$PWD/launcher-${{ matrix.name }}.png:4" we/ARDOP_Win.exe TCPIP 8620 127.0.0.1 --audio null
+              ls -l launcher-*.png we/Logs/ARDOP_TNC_*.log "we/ARDOP_Win TNC.ini"
+              cp we/Logs/ARDOP_TNC_*.log launcher-${{ matrix.name }}.log
+              pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Restore "$(cygpath -w "$PWD/we")"
+              cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target ;;
             macOS)
               hdiutil attach -nobrowse -mountpoint unpacked packages/ardop-cpp-*.dmg
               unpacked/bin/ardop-tnc --help | head -1
@@ -200,4 +214,5 @@ jobs:
             packages/ardop-cpp-*
             package-*.png
             package-*.log
+            launcher-*
           if-no-files-found: error

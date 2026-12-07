@@ -81,6 +81,33 @@ Both TNCs share one BlackHole device, so each one also hears itself.
 
 Pat was tested on the Pi only.
 
+## Windows: in place of ARDOP_Win in Winlink Express
+
+Winlink Express starts `ARDOP_Win.exe TCPIP <port> <address>` from its
+own install folder. The Windows package's `bin` has a launcher of that
+name (`apps/ardop-win-launcher`) and `use-ardop-cpp.ps1`, which puts it in
+an install and takes it out again:
+
+```powershell
+& 'C:\ardop-cpp\bin\use-ardop-cpp.ps1' -Install 'C:\RMS Express', 'C:\RMS Express 2'
+& 'C:\ardop-cpp\bin\use-ardop-cpp.ps1' -Restore 'C:\RMS Express', 'C:\RMS Express 2'
+```
+
+`-Install` keeps the install's own `ARDOP_Win.exe` as
+`ARDOP_Win.exe.before-ardop-cpp` (once), copies the launcher in and
+writes `ardop-cpp.target` naming the program to start (`-Program`;
+default `ardop-gui.exe` beside the script). The launcher starts it with
+Winlink Express's arguments and `--data-dir <the install folder>`, so
+each install keeps its own `ARDOP_Win TNC.ini` (the same file ARDOP_Win
+uses, so its sound devices carry over) and `Logs` (`ARDOP_TNC_<date>.log`),
+as ARDOP_Win does. The program runs in a job object: if Winlink Express
+ends the launcher, the program ends too. `-Restore` copies the original
+back and removes `ardop-cpp.target`; the INI and logs stay. Both refuse
+while ARDOP_Win or ardop-cpp runs. CI runs the pair in a stand-in folder.
+
+ardop-cpp does not yet write ARDOP_Win's `ARDOP_WinTNC_ARQSession_*.log`
+session statistics (`LogStats`).
+
 ## Findings
 
 ### Fixed in the port
