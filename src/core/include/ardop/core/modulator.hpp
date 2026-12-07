@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace ardop::core {
@@ -46,6 +47,12 @@ public:
     /// other 4FSK, 16QAM or PSK.
     [[nodiscard]] std::optional<Samples> modulate(std::span<const std::uint8_t> encoded,
                                                   const ModulationTiming& timing) const;
+
+    /// CWID: phase-continuous FSK Morse of `id` (any "-SSID" dropped):
+    /// 1609.375 Hz for marks, 1390.625 Hz for spaces, 768-sample dots, a
+    /// six-dot space lead-in, unfiltered.  Characters outside A-Z, 0-9, "-"
+    /// and "/" send six dots of space.
+    [[nodiscard]] Samples cwId(std::string_view id) const;
 
     /// ModTwoToneTest: 5 s of the 50 baud two-tone leader, unfiltered.
     [[nodiscard]] Samples twoToneTest() const;

@@ -1,0 +1,330 @@
+// FEC and unconnected traffic: ARDOPprotocol.vb's StartFEC, GetNextFECFrame,
+// ProcessRcvdFECDataFrame, ProcessUnconnectedConReqFrame, ProcessPingFrame,
+// SendPING, Abort and AddTagToDataAndSendToHost, the FEC half of
+// ProcessNewSamples' dispatch, and Main.SendID (ARDOP_Win 1.0.2.9).
+
+#include <algorithm>
+#include <cctype>
+
+#include "ardop/core/callsign.hpp"
+#include "ardop/core/frame_info.hpp"
+#include "ardop/protocol/modem.hpp"
+
+namespace ardop::protocol {
+
+using namespace std::chrono_literals;
+
+namespace {
+
+std::string upper(std::string_view s) {
+    std::string out(s);
+    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return out;
+}
+
+std::string trim(std::string_view s) {
+    const auto b = s.find_first_not_of(' ');
+    if (b == std::string_view::npos) return {};
+    return std::string(s.substr(b, s.find_last_not_of(' ') - b + 1));
+}
+
+std::vector<std::uint8_t> bytes(std::string_view s) { return {s.begin(), s.end()}; }
+
+}  // namespace
+
+// ---------------------------------------------------------------- helpers
+
+std::optional<core::Samples> Modem::modulateDataFrame(std::uint8_t frameType, std::span<const std::uint8_t> data,
+                                                      bool fsk600) const {
+    const auto info = core::frameParameters(frameType);
+    if (!info) return std::nullopt;
+    if (!fsk600 && info->modulation == core::Modulation::FSK4 && info->baud == 600) return std::nullopt;
+    const auto encoded = core::encodeDataFrame(frameType, data, connection_.sessionId);
+    if (!encoded) return std::nullopt;
+    return modulator_.modulate(*encoded, {settings_.leaderLength, settings_.trailerLength});
+}
+
+std::string Modem::idFrameName(std::string_view call) const {
+    return std::string(core::frameName(0x30)) + "_" + upper(trim(call)) + " [" + trim(settings_.gridSquare) + "]";
+}
+
+void Modem::addTagToDataAndSendToHost(std::span<const std::uint8_t> data, std::string_view tag) {
+    if (tag != "ARQ" && tag != "FEC" && tag != "ERR" && tag != "IDF") return;
+    connection_.bytesReceived += static_cast<int>(data.size());
+    host_.data(tag, data);
+}
+
+bool Modem::isCallToMe(std::string_view target) const {
+    if (target == settings_.callsign) return true;
+    return std::ranges::find(settings_.auxCalls, target) != settings_.auxCalls.end();
+}
+
+// ---------------------------------------------------------------- FEC send
+
+bool Modem::startFec(std::span<const std::uint8_t> data, std::string_view mode, int repeats, bool sendId) {
+    settings_.fecRepeats = repeats;
+    if (state_ == ProtocolState::fecSend) {  // already sending: just queue
+        queue_.add(data);
+        return true;
+    }
+    if (data.empty() && queue_.queued() == 0) return false;  // upstream first waits up to 1 s for data
+    if (repeats < 0 || repeats > 5) return false;
+    if (!core::isValidCallsignSyntax(settings_.callsign)) return false;
+    const auto wanted = upper(mode);
+    const auto modes = core::allDataModes();
+    const auto found = std::ranges::find(modes, std::string_view(wanted));
+    if (found == modes.end()) return false;
+    fecMode_ = std::string(*found);
+    whenSilent([this, copy = std::vector<std::uint8_t>(data.begin(), data.end()), sendId] {
+        startFecTransmit(copy, sendId);
+    });
+    return true;
+}
+
+void Modem::startFecTransmit(const std::vector<std::uint8_t>& data, bool sendId) {
+    abort_ = false;
+    frameRepeatInterval_ = 400;
+    queue_.add(data);
+    setProtocolState(ProtocolState::fecSend);
+    sendIdFrame_ = sendId;
+    frameType_ = core::frameCode(fecMode_ + ".E");
+    // A new session starts on the other parity from the last data frame sent.
+    const bool flip = (frameType_ & 1) == (lastDataFrameSent_ & 1);
+    if (sendId) {
+        sendFrame(modulate4Fsk(core::encodeIdFrame(settings_.callsign, settings_.gridSquare), 0),
+                  idFrameName(settings_.callsign));
+        fecFramesSent_ = 0;
+        lastFecIdSent_ = now();
+        if (flip) frameType_ ^= 1;
+        return;
+    }
+    if (flip) frameType_ ^= 1;
+    fecParams_ = core::frameParameters(frameType_).value_or(core::FrameParameters{});
+    const auto frameData = getDataFromQueue(fecParams_.dataLength * fecParams_.numCarriers);
+    const auto samples = modulateDataFrame(frameType_, frameData).value_or(core::Samples{});
+    lastDataFrameSent_ = frameType_;
+    sendFrame(samples, core::frameName(frameType_));
+    fecFramesSent_ = 1;
+}
+
+bool Modem::getNextFecFrame() {
+    const int cycle = settings_.fecRepeats + 1;
+    if (abort_) {
+        queue_.clear();
+        pingRepeats_ = 0;
+        keyPtt(false);  // insurance for PTT off
+        setProtocolState(ProtocolState::disc);
+        return false;
+    }
+    if (fecFramesSent_ == -1) {
+        queue_.clear();
+        setProtocolState(ProtocolState::disc);
+        keyPtt(false);
+        return false;
+    }
+    if (queue_.queued() == 0 && fecFramesSent_ % cycle == 0 && state_ == ProtocolState::fecSend) {  // all sent
+        fecFramesSent_ = 0;
+        queue_.clear();
+        setProtocolState(ProtocolState::disc);
+        keyPtt(false);
+        return false;
+    }
+    if (pingRepeats_ > 0 && state_ == ProtocolState::disc) {
+        if (fecFramesSent_ >= pingRepeats_ - 1 || !pingRepeating_) {
+            fecFramesSent_ = 0;
+            pingRepeats_ = 0;
+            keyPtt(false);
+            pingRepeating_ = false;
+            return false;
+        }
+        ++fecFramesSent_;
+        return true;
+    }
+    if (state_ != ProtocolState::fecSend) return false;
+    if (fecFramesSent_ == 0) {  // the first data frame after the ID
+        fecParams_ = core::frameParameters(frameType_).value_or(core::FrameParameters{});
+        const auto data = getDataFromQueue(fecParams_.dataLength * fecParams_.numCarriers);
+        // Upstream modulates every 4FSK frame here with Mod4FSKData, which
+        // throws for 600 baud; MainPoll catches it and nothing more is sent.
+        const auto samples = modulateDataFrame(frameType_, data, false);
+        if (!samples) return false;
+        lastDataFrameSent_ = frameType_;
+        sendFrame(*samples, core::frameName(frameType_));
+        fecFramesSent_ = 1;
+        return true;
+    }
+    if (fecFramesSent_ % cycle == 0) {  // next frame, other parity
+        const auto data = getDataFromQueue(fecParams_.dataLength * fecParams_.numCarriers);
+        frameType_ ^= 1;
+        sendFrame(modulateDataFrame(frameType_, data).value_or(core::Samples{}), core::frameName(frameType_));
+        ++fecFramesSent_;
+        lastDataFrameSent_ = frameType_;
+        return true;
+    }
+    if (now() - lastFecIdSent_ > 10min) {
+        // The ID replaces the frame being repeated (CreateWaveStream, no
+        // SendFrame), so the remaining repeats of this frame send the ID.
+        createWaveStream(modulate4Fsk(core::encodeIdFrame(settings_.callsign, settings_.gridSquare), 0));
+        lastFecIdSent_ = now();
+        return true;
+    }
+    ++fecFramesSent_;  // a repeat of the same frame
+    return true;
+}
+
+void Modem::abort() {
+    abort_ = true;
+    if (state_ == ProtocolState::idle || state_ == ProtocolState::irs || state_ == ProtocolState::irsToIss)
+        getNextArqFrame();
+}
+
+// ---------------------------------------------------------------- ID and PING
+
+void Modem::sendId(bool withCwId) {
+    const auto grid = settings_.gridSquare;
+    const auto shown = bytes(" " + settings_.callsign + ":[" + grid + "] ");
+    addTagToDataAndSendToHost(shown, "IDF");
+    auto samples = modulate4Fsk(core::encodeIdFrame(settings_.callsign, grid), 0);
+    std::string name = idFrameName(settings_.callsign);
+    if (withCwId) {
+        // ReDim Preserve intSamples(Length + 4800): 4801 samples of silence.
+        samples.resize(samples.size() + 4801, 0);
+        const auto cw = modulator_.cwId("DE " + settings_.callsign);
+        samples.insert(samples.end(), cw.begin(), cw.end());
+        name += " + CWID";
+    }
+    if (!soundIsPlaying()) {
+        createWaveStream(samples);
+        lastWaveName_ = name;
+        playSoundStream();
+    }
+}
+
+bool Modem::sendPing(std::string_view myCall, std::string_view targetCall, int repeats) {
+    const auto encoded = core::encodePing(myCall, targetCall);
+    if (!encoded || encoded->empty()) return false;
+    const auto samples = modulate4Fsk(encoded, settings_.leaderLength);
+    abort_ = false;
+    timeoutTrip_ = now();
+    frameRepeatInterval_ = 2000;
+    sendFrame(samples, std::string(core::frameName((*encoded)[0])) + "_" + upper(trim(myCall)) + ">" + upper(trim(targetCall)),
+              kArqDefaultDlyMs);
+    repeatCount_ = 1;
+    pingRepeats_ = repeats;
+    pingRepeating_ = true;
+    return true;
+}
+
+// ---------------------------------------------------------------- receive
+
+core::FrameTypeContext Modem::frameTypeContext() {
+    core::FrameTypeContext c;
+    c.issOrIdle = state_ == ProtocolState::iss || state_ == ProtocolState::idle;
+    c.pending = pending_;
+    c.connected = arqConnected_;
+    c.sessionId = connection_.sessionId;
+    c.pendingSessionId = pendingSessionId_;
+    c.lastArqSessionId = lastArqSessionId_;
+    return c;
+}
+
+core::DecodeContext Modem::decodeContext() { return {state_ == ProtocolState::disc, listen_}; }
+
+void Modem::frameTypeDetected(int frameType) {
+    if ((frameType > 0x30 && frameType < 0x39) || frameType == 0x3E)
+        host_.command("PENDING");  // early notice to stop scanners on ConReq or Ping
+    if (frameType >= 0 && settings_.protocolMode == ProtocolMode::fec &&
+        core::isDataFrame(static_cast<std::uint8_t>(frameType)) && state_ != ProtocolState::fecSend)
+        setProtocolState(ProtocolState::fecRcv);
+}
+
+void Modem::frameReceived(int frameType, const core::DecodedFrame& frame) {
+    const auto type = static_cast<std::uint8_t>(frameType);
+    const bool data = core::isDataFrame(type);
+    const bool fec = settings_.protocolMode == ProtocolMode::fec;
+    if (frame.ok) {
+        if (fec) {
+            if (data)
+                processRcvdFecDataFrame(frameType, frame.data, true);
+            else if (frameType == 0x30)
+                addTagToDataAndSendToHost(frame.data, "IDF");
+            else if (frameType >= 0x31 && frameType <= 0x38)
+                processUnconnectedConReqFrame(frameType, frame);
+            else if (frameType == 0x3E)
+                processPingFrame(frame);
+        } else if (!timeoutTriggered_) {
+            processRcvdArqFrame(frameType, frame);
+        } else if (state_ == ProtocolState::disc && monitor_) {
+            if (frameType == 0x30)
+                addTagToDataAndSendToHost(frame.data, "IDF");
+            else if (frameType >= 0x31 && frameType <= 0x38)
+                processUnconnectedConReqFrame(frameType, frame);
+            else if (data)
+                processRcvdFecDataFrame(frameType, frame.data, true);
+        }
+    } else if (fec) {
+        if (data)
+            processRcvdFecDataFrame(frameType, frame.data, false);
+        else if (frameType == 0x30)
+            addTagToDataAndSendToHost(frame.data, "ERR");
+    } else {
+        if (state_ == ProtocolState::disc) {
+            if (data) processRcvdFecDataFrame(frameType, frame.data, false);
+            if (frameType == 0x30) addTagToDataAndSendToHost(frame.data, "ERR");
+        }
+        // A failed frame the IRS already ACKed must be ACKed again.
+        if (!timeoutTriggered_) processRcvdArqFrame(frameType, frame);
+    }
+    if (fec && state_ != ProtocolState::fecSend) {
+        setProtocolState(ProtocolState::disc);
+        initializeConnection();
+    }
+}
+
+void Modem::processRcvdFecDataFrame(int frameType, const std::vector<std::uint8_t>& data, bool ok) {
+    if (ok) {
+        if (frameType == lastFrameIdToHost_ && lastFecDataToHost_ && *lastFecDataToHost_ == data)
+            return;  // a repeat already passed to the host
+        if (!failedData_.empty() && lastFailedFrameId_ != frameType) {
+            addTagToDataAndSendToHost(failedData_, "ERR");
+            failedData_.clear();
+            lastFailedFrameId_ = -1;
+        }
+        addTagToDataAndSendToHost(data, "FEC");
+        lastFecDataToHost_ = data;
+        lastFrameIdToHost_ = frameType;
+        if (lastFailedFrameId_ == frameType) {
+            failedData_.clear();
+            lastFailedFrameId_ = -1;
+        }
+        return;
+    }
+    if (!failedData_.empty() && lastFailedFrameId_ >= 0 && lastFailedFrameId_ != frameType) {
+        addTagToDataAndSendToHost(failedData_, "ERR");
+        lastFrameIdToHost_ = lastFailedFrameId_;
+    }
+    failedData_ = data;
+    lastFailedFrameId_ = frameType;
+}
+
+void Modem::processUnconnectedConReqFrame(int frameType, const core::DecodedFrame& frame) {
+    if (frameType < 0x31 || frameType > 0x38) return;
+    const std::string display = " [" + std::string(core::frameName(static_cast<std::uint8_t>(frameType))) + ": " +
+                                frame.caller + " > " + frame.target + "] ";
+    if (display == lastConReqToHost_) return;  // suppresses repeats
+    addTagToDataAndSendToHost(bytes(display), "ARQ");
+    lastConReqToHost_ = display;
+}
+
+void Modem::processPingFrame(const core::DecodedFrame& frame) {
+    if (state_ != ProtocolState::disc) return;
+    if (isCallToMe(frame.target) && settings_.enablePingAck && listen_) {
+        const auto ack = core::encodePingAck(0x3D, frame.snDb, frame.quality);
+        sendFrame(modulate4Fsk(ack, settings_.leaderLength), core::frameName(0x3D), 0);
+        host_.command("PINGREPLY");
+    } else {
+        host_.command("CANCELPENDING");
+    }
+}
+
+}  // namespace ardop::protocol

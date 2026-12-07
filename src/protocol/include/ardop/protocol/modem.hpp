@@ -14,8 +14,8 @@
 // (to the host as "PTT TRUE", or the radio), and the audio side calls
 // playbackFinished() when the buffer has drained.
 //
-// FEC and ARQ (frame dispatch, GetNextFECFrame, GetNextARQFrame) are added
-// in their own files; see docs/PORTING.md for what is ported so far.
+// FEC (modem_fec.cpp) and ARQ are in their own files; see docs/PORTING.md
+// for what is ported so far.
 #pragma once
 
 #include <cstdint>
@@ -111,6 +111,22 @@ public:
     /// The Repeating property: whether MainPoll may replay a pending frame.
     [[nodiscard]] bool repeating() const noexcept { return discRepeating_ || state_ != ProtocolState::irsToIss; }
 
+    // --- FEC and unconnected frames (modem_fec.cpp) ---
+
+    /// StartFEC (FECSEND TRUE uses empty `data` and the queue): validate,
+    /// then send the ID frame or the first data frame.  In FECSend the data
+    /// is only queued.  Upstream waits up to 1 s for data to arrive and
+    /// then for any playback to end; here an empty queue is refused at once
+    /// and the start is held until playback ends.
+    bool startFec(std::span<const std::uint8_t> data, std::string_view mode, int repeats, bool sendId);
+    /// Abort (FECSEND FALSE, ABORT): takes effect when the current frame ends.
+    void abort();
+    /// Main.SendID (SENDID): the ID frame, optionally with CW ID, played at
+    /// once if nothing is playing.  The host also gets it as IDF data.
+    void sendId(bool withCwId);
+    /// SendPING (PING target n): a Ping frame repeated up to n times.
+    bool sendPing(std::string_view myCall, std::string_view targetCall, int repeats);
+
     // --- Transmit (Main.vb) ---
 
     /// SendFrame: make `samples` the frame to play `delayMs` from now and mark
@@ -153,6 +169,31 @@ private:
 
     // FrameReceiver::Listener: protocol decisions on the receive path.
     bool discardInput() override { return state_ == ProtocolState::fecSend; }
+    core::FrameTypeContext frameTypeContext() override;
+    core::DecodeContext decodeContext() override;
+    void frameTypeDetected(int frameType) override;
+    void frameReceived(int frameType, const core::DecodedFrame& frame) override;
+
+    // FEC (modem_fec.cpp)
+    void startFecTransmit(const std::vector<std::uint8_t>& data, bool sendId);
+    void processRcvdFecDataFrame(int frameType, const std::vector<std::uint8_t>& data, bool ok);
+    void processUnconnectedConReqFrame(int frameType, const core::DecodedFrame& frame);
+    void processPingFrame(const core::DecodedFrame& frame);
+    /// AddTagToDataAndSendToHost.
+    void addTagToDataAndSendToHost(std::span<const std::uint8_t> data, std::string_view tag);
+    [[nodiscard]] bool isCallToMe(std::string_view target) const;
+    /// The encoder and modulator ARDOPprotocol uses for a data frame;
+    /// std::nullopt where upstream would throw (`fsk600` false: Mod4FSKData
+    /// on a 600 baud frame, as GetNextFECFrame's first frame after an ID).
+    std::optional<core::Samples> modulateDataFrame(std::uint8_t frameType, std::span<const std::uint8_t> data,
+                                                   bool fsk600 = true) const;
+    std::string idFrameName(std::string_view call) const;
+    // ARQ (ported with the ARQ engine)
+    void processRcvdArqFrame(int frameType, const core::DecodedFrame& frame);
+    /// Runs `fn` now if nothing is playing, else once poll() has handled the
+    /// end of playback: upstream's callers block in SendFrame or StartFEC
+    /// until then.
+    void whenSilent(std::function<void()> fn);
 
     /// Main.UpdateBusyDetector (graphics disabled): BUSY TRUE/FALSE in DISC.
     void updateBusyDetector(std::span<const std::int16_t> block);
@@ -164,11 +205,12 @@ private:
     /// SendFrame returned: at once, or once a held frame is accepted.
     void sendFrame(std::span<const std::int32_t> samples, std::string_view name, int delayMs,
                    std::function<void()> then);
+    void prepareFrame(std::span<const std::int32_t> samples, std::string_view name, int delayMs);
     /// CompletePlaybackIfStopped.
     bool completePlaybackIfStopped();
     /// EncodeModulate.CreateWaveStream: frames under 1000 samples are
     /// refused (the previous frame stays).
-    void createWaveStream(std::span<const std::int32_t> samples, std::string_view name);
+    void createWaveStream(std::span<const std::int32_t> samples);
     /// Mod4FSKData for a control or ID frame; leaderMs 0 is MCB.LeaderLength.
     core::Samples modulate4Fsk(const std::optional<core::EncodedFrame>& encoded, int leaderMs) const;
 
@@ -212,6 +254,22 @@ private:
     int lastFailedFrameId_ = 0;   // intLastFailedFrameID
     std::vector<std::uint8_t> failedData_;  // bytFailedData
     std::string finalIdCallsign_;  // strFinalIDCallsign
+    bool abort_ = false;           // blnAbort
+    bool sendIdFrame_ = false;     // blnSendIDFrame
+    int fecFramesSent_ = 0;        // intFECFramesSent
+    std::string fecMode_;          // strFECMode
+    std::uint8_t frameType_ = 0;   // bytFrameType (FEC)
+    core::FrameParameters fecParams_{};  // FrameInfo outputs (intNumCar, strMod, intDataLen...)
+    std::uint8_t lastDataFrameSent_ = 0;  // bytLastDataFrameSent
+    int pingRepeats_ = 0;          // intPINGRepeats
+    bool pingRepeating_ = false;   // blnPINGrepeating
+    int repeatCount_ = 0;          // intRepeatCount
+    TimePoint lastPingSent_;       // dttLastPINGSent
+    std::uint8_t pendingSessionId_ = 0;  // bytPendingSessionID
+    std::uint8_t lastArqSessionId_ = 0;  // bytLastARQSessionID
+    // ProcessRcvdFECDataFrame
+    std::optional<std::vector<std::uint8_t>> lastFecDataToHost_;  // bytLastFECDataPassedToHost (Nothing at first)
+    std::string lastConReqToHost_;  // ProcessUnconnectedConReqFrame's Static
     TimePoint timeoutTrip_;        // dttTimeoutTrip
     TimePoint lastFecIdSent_;      // dttLastFECIDSent
     TimePoint startRtMeasure_;     // dttStartRTMeasure
@@ -229,13 +287,7 @@ private:
     TimePoint nextPlay_;            // dttNextPlay
     std::vector<std::int16_t> wave_;  // memWaveStream
     std::string lastWaveName_;
-    struct HeldFrame {
-        std::vector<std::int32_t> samples;
-        std::string name;
-        int delayMs = 0;
-        std::function<void()> then;
-    };
-    std::optional<HeldFrame> heldFrame_;  // SendFrame during playback
+    std::vector<std::function<void()>> whenSilent_;  // work waiting for playback to end
     // UpdateBusyDetector's Statics
     bool lastBusyStatus_ = false;
     TimePoint lastBusyStatusUpdate_;

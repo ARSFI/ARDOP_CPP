@@ -105,6 +105,21 @@ The `ardopcf` captures (2026-11-11) have only `frameName`, `frameType`,
 `sessionIdentifier`, `payloadHex`, `payloadLength`, `sampleRate`, `source`,
 `recorded` and `notes`.
 
+## FEC sender (`tests/vectors/ardop_win_fec/fec_cases.json`)
+
+`ardopwin-harness fec-table` drives the unmodified `StartFEC` and
+`GetNextFrame` the way `MainPoll` does after each playback, on 48 cases:
+six modes (4FSK.200.50S, 4PSK.200.100, 16QAM.500.100, 8PSK.1000.100,
+4PSK.2000.100, 4FSK.2000.600S) x FECRepeats 0/2 x FECId off/on with two
+frames and a bit of data, plus per mode one exactly full frame, two
+sessions (the second continues the parity), an abort after two plays, and
+an empty `StartFEC` followed by a real one. Each case has the `startFec`
+results, every play (`name`, and `sha`: SHA-256 of the samples as Int32
+little-endian), `threw` (a `GetNextFrame` raised; `MainPoll` logs it and
+nothing more is sent), the host commands and `finalState`. Payload byte i
+of session s is (37 i + 11 s + 5) mod 256. The shim's `KeyPTT` sends no
+PTT commands, so ports compare without them.
+
 ## Comparison rules
 
 - Decoded frame type, payload bytes and accept/reject decisions: **exact**.

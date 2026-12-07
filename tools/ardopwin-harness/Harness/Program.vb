@@ -57,6 +57,12 @@ Module Program
         If args.Length = 0 Then Return Usage()
         ' ARDOP_HARNESS_LOG=1 echoes upstream's debug and exception log to stderr.
         Logs.Echo = Environment.GetEnvironmentVariable("ARDOP_HARNESS_LOG") = "1"
+#If NET Then
+        ' Upstream's debug logging calls Chr() on bytes 128-255 (GetString of
+        ' encoded frames), which needs the ANSI code page: .NET Framework has
+        ' it built in, .NET (Core) throws without this provider.
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance)
+#End If
         Try
             Select Case args(0)
                 Case "generate"
@@ -95,6 +101,9 @@ Module Program
                 Case "busy-table"
                     If args.Length < 3 Then Return Usage()
                     Return Busy.Write(args(1), args(2))
+                Case "fec-table"
+                    If args.Length < 2 Then Return Usage()
+                    Return Fec.Write(args(1))
                 Case "encode-table"
                     If args.Length < 2 Then Return Usage()
                     Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
@@ -113,6 +122,7 @@ Module Program
         Console.Error.WriteLine("       ardopwin-harness generate-noisy <outdir>")
         Console.Error.WriteLine("       ardopwin-harness busy-table <vectordir> <out.json>")
         Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness fec-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness rs-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness trace <out.json> <file.wav>...")
         Return 2

@@ -158,13 +158,19 @@ void Modem::updateBusyDetector(std::span<const std::int16_t> block) {
 
 // ---------------------------------------------------------------- transmit
 
-void Modem::createWaveStream(std::span<const std::int32_t> samples, std::string_view name) {
+void Modem::createWaveStream(std::span<const std::int32_t> samples) {
     if (samples.size() < 1000) return;  // upstream logs and keeps the previous stream
     wave_.resize(samples.size());
     // Low and high bytes of each Int32: the 16-bit two's complement wrap.
     std::ranges::transform(samples, wave_.begin(),
                            [](std::int32_t s) { return static_cast<std::int16_t>(static_cast<std::uint16_t>(s)); });
-    lastWaveName_ = name;
+}
+
+void Modem::whenSilent(std::function<void()> fn) {
+    if (soundIsPlaying())
+        whenSilent_.push_back(std::move(fn));
+    else
+        fn();
 }
 
 void Modem::sendFrame(std::span<const std::int32_t> samples, std::string_view name, int delayMs) {
@@ -173,14 +179,23 @@ void Modem::sendFrame(std::span<const std::int32_t> samples, std::string_view na
 
 void Modem::sendFrame(std::span<const std::int32_t> samples, std::string_view name, int delayMs,
                       std::function<void()> then) {
-    if (soundIsPlaying()) {
-        heldFrame_ = HeldFrame{{samples.begin(), samples.end()}, std::string(name), delayMs, std::move(then)};
+    if (!soundIsPlaying()) {
+        prepareFrame(samples, name, delayMs);
+        if (then) then();
         return;
     }
+    whenSilent([this, held = std::vector<std::int32_t>(samples.begin(), samples.end()), n = std::string(name), delayMs,
+                then = std::move(then)] {
+        prepareFrame(held, n, delayMs);
+        if (then) then();
+    });
+}
+
+void Modem::prepareFrame(std::span<const std::int32_t> samples, std::string_view name, int delayMs) {
     nextPlay_ = now() + std::chrono::milliseconds(delayMs);
-    createWaveStream(samples, name);
+    createWaveStream(samples);
+    if (samples.size() >= 1000) lastWaveName_ = name;
     framePending_ = true;
-    if (then) then();
 }
 
 bool Modem::playSoundStream() {
@@ -248,11 +263,6 @@ void Modem::poll() {
         } else {
             framePending_ = false;
         }
-        if (heldFrame_) {  // a SendFrame that waited for the playback to end
-            auto held = std::move(*heldFrame_);
-            heldFrame_.reset();
-            sendFrame(held.samples, held.name, held.delayMs, std::move(held.then));
-        }
     } else if (repeating() && framePending_ && !soundIsPlaying() && now() > nextPlay_) {
         playSoundStream();
         framePending_ = false;
@@ -261,6 +271,13 @@ void Modem::poll() {
         frameRepeatInterval_ = 1000 + vb::cint(rnd_.uniform() * 2000);  // BREAK repeats: 1-3 s
         playSoundStream();
         framePending_ = false;
+    }
+    // What waited for the playback to end (a SendFrame, StartFEC), after the
+    // repeat decision above.
+    while (!whenSilent_.empty() && !soundIsPlaying()) {
+        auto fn = std::move(whenSilent_.front());
+        whenSilent_.erase(whenSilent_.begin());
+        fn();
     }
 }
 
@@ -274,10 +291,10 @@ bool Modem::getNextFrame() {
     return getNextArqFrame();
 }
 
-// The FEC sender and the ARQ engine are ported in their own slices; until
-// then nothing repeats.
-bool Modem::getNextFecFrame() { return false; }
+// The ARQ engine is ported in its own slice; until then only blnEnbARQRpt
+// decides.
 bool Modem::getNextArqFrame() { return enbArqRpt_; }
+void Modem::processRcvdArqFrame(int /*frameType*/, const core::DecodedFrame& /*frame*/) {}
 
 // ---------------------------------------------------------------- timers
 

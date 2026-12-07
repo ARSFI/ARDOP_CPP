@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ardop::protocol {
 
@@ -47,6 +48,7 @@ struct Settings {
     bool enablePingAck = true;             // MCB.EnablePingAck
     bool busyBlock = false;                // MCB.BusyBlock
     bool radioControl = false;             // RCB.RadioControl: PTT through the radio, not the host
+    std::vector<std::string> auxCalls;     // MCB.AuxCalls: other callsigns this station answers to
 };
 
 /// ExtractARQBandwidth: the number before "M" (MAX) or "F" (FORCED), else 200.

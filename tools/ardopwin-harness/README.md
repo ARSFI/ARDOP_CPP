@@ -36,6 +36,7 @@ dotnet bin/Release/net10.0/ardopwin-harness.dll decode some.wav other.wav   # an
 dotnet bin/Release/net10.0/ardopwin-harness.dll encode-table ../../tests/vectors/ardop_win_encoder/encoder_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll rs-table ../../tests/vectors/ardop_win_rs/rs_decode_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll busy-table ../../tests/vectors ../../tests/vectors/ardop_win_busy/busy_cases.json
+dotnet bin/Release/net10.0/ardopwin-harness.dll fec-table ../../tests/vectors/ardop_win_fec/fec_cases.json
 ```
 
 `busy-table` runs `UpdateBusyDetector`'s FFT and the unmodified
@@ -43,6 +44,14 @@ dotnet bin/Release/net10.0/ardopwin-harness.dll busy-table ../../tests/vectors .
 detector's 5 s hold reads `Date.UtcNow`, which the harness cannot shim, so
 before each block it moves the detector's private timestamps back one block
 period by reflection: the detector then runs on capture time.
+
+`fec-table` runs `StartFEC` and then `GetNextFrame` after each play, as
+`MainPoll` does, recording every frame on the air (see `Harness/Fec.vb`).
+`bytDataToSend` is a global in upstream, so each case empties it first.
+
+On .NET 10 the harness registers `CodePagesEncodingProvider`: upstream's
+debug logging calls `Chr()` on bytes 128-255, which .NET Framework maps
+through the ANSI code page and .NET (Core) otherwise rejects.
 
 `encode-table` writes the byte encoders' results on edge cases, with no
 audio ([format](../../docs/VECTORS.md)). Failures are recorded as `Nothing`

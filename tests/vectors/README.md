@@ -111,6 +111,15 @@ partial payloads, quality and timing ranges, callsign/SSID and grid forms,
 and the inputs where upstream returns Nothing or throws. The `net35` x86
 harness on Windows produces the same table, exception types included.
 
+## `ardop_win_fec/` (recorded 2026-12-06)
+
+`fec_cases.json`: 48 FEC sender cases, 202 transmissions
+(`ardopwin-harness fec-table`; see docs/VECTORS.md), recorded with the
+`net35` x86 harness on .NET Framework 3.5. The .NET 10 build gives the same
+table now that it registers the ANSI code pages (before that, upstream's
+debug log threw on the second 16QAM frame; see docs/PORTING.md). The C++
+`Modem` reproduces every play, host command and final state.
+
 ## Windows confirmation
 
 Confirmed on Windows on 2026-12-06 under the runtime 1.0.2.9 shipped on:

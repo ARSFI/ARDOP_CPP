@@ -446,6 +446,9 @@ TEST_CASE("Modem reports BUSY in DISC as ARDOP_Win's detector decides") {
                                [](std::int32_t s) { return static_cast<std::int16_t>(std::clamp(s, -32768, 32767)); });
 
         Settings s;
+        // ARQ mode: an FEC receiver would enter FECRcv on the data frame,
+        // which (as upstream) pauses the busy detector.
+        s.protocolMode = ProtocolMode::arq;
         s.arqBandwidth = bw;
         s.busyDet = 5;
         s.tuningRange = 100;
@@ -465,7 +468,10 @@ TEST_CASE("Modem reports BUSY in DISC as ARDOP_Win's detector decides") {
             if (busy[k] != last) want.emplace_back(busy[k] == '1' ? "BUSY TRUE" : "BUSY FALSE");
             last = busy[k];
         }
-        CHECK(host.take() == want);
+        std::vector<std::string> busyReports;
+        for (auto& cmd : host.take())
+            if (cmd.starts_with("BUSY")) busyReports.push_back(cmd);
+        CHECK(busyReports == want);
         CHECK(modem.protocolState() == ProtocolState::disc);
         transitions += static_cast<int>(want.size());
         ++checked;

@@ -4,6 +4,7 @@
 
 add_library(ardop_protocol
     modem.cpp
+    modem_fec.cpp
     outbound_queue.cpp
     protocol_state.cpp)
 add_library(ardop::protocol ALIAS ardop_protocol)

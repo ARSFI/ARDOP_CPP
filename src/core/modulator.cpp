@@ -431,6 +431,53 @@ std::optional<Samples> Modulator::modulate(std::span<const std::uint8_t> encoded
     return std::nullopt;
 }
 
+Samples Modulator::cwId(std::string_view id) const {
+    constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/";
+    // One bit per dot time; three adjacent bits are a dash.  "/" repeats
+    // "-"'s pattern, as upstream's table does.
+    constexpr std::array<int, 38> cw{0x17,   0x1D5,  0x75D,  0x75,   0x1,    0x15D,  0x1DD,  0x55,   0x5,   0x1777,
+                                     0x1D7,  0x175,  0x77,   0x1D,   0x777,  0x5DD,  0x1DD7, 0x5D,   0x15,  0x7,
+                                     0x57,   0x157,  0x177,  0x757,  0x1D77, 0x775,  0x77777, 0x17777, 0x5777, 0x1577,
+                                     0x557,  0x155,  0x755,  0x1DD5, 0x7775, 0x1DDDD, 0x1D57, 0x1D57};
+    if (const auto dash = id.find('-'); dash != std::string_view::npos) id = id.substr(0, dash);
+    constexpr int dotSamples = 768;  // about 12 WPM
+    const double hiInc = 2 * kPi * 1609.375 / 12000;
+    const double loInc = 2 * kPi * 1390.625 / 12000;
+    double hi = 0, lo = 0;
+    std::array<std::int32_t, dotSamples> dot{}, space{};
+    for (std::size_t i = 0; i < dot.size(); ++i) {
+        space[i] = vb::cshort(std::sin(lo) * 0.9 * kAmp);
+        dot[i] = vb::cshort(std::sin(hi) * 0.9 * kAmp);
+        hi += hiInc;
+        if (hi > 2 * kPi) hi -= 2 * kPi;
+        lo += loInc;
+        if (lo > 2 * kPi) lo -= 2 * kPi;
+    }
+    Samples out;
+    const auto spaces = [&](int n) {
+        for (int k = 0; k < n; ++k) out.insert(out.end(), space.begin(), space.end());
+    };
+    spaces(6);  // lead-in for VOX
+    for (const char c : id) {
+        const auto upper = static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+        const auto at = alphabet.find(upper);
+        if (at == std::string_view::npos) {
+            spaces(6);
+        } else {
+            const int code = cw[at];
+            int mask = 0x40000000;
+            while (mask > 0 && (mask & code) == 0) mask /= 2;
+            for (; mask > 0; mask /= 2) {
+                const auto& sym = (mask & code) != 0 ? dot : space;
+                out.insert(out.end(), sym.begin(), sym.end());
+            }
+        }
+        spaces(3);  // between letters
+    }
+    spaces(3);  // tail
+    return out;
+}
+
 Samples Modulator::twoToneTest() const { return leaderWithSync(250); }
 
 }  // namespace ardop::core
