@@ -205,7 +205,7 @@ TEST_CASE("FEC receiver hands the host what ARDOP_Win does for every vector") {
     MESSAGE(blocks << " host data blocks, " << pending << " PENDING notices");
 }
 
-TEST_CASE("Unconnected Ping: PingAck to this station, CANCELPENDING otherwise") {
+TEST_CASE("Unconnected Ping: PING to the host, then PingAck to this station, CANCELPENDING otherwise") {
     const auto wav = ardop::test::readWav(fs::path(ARDOP_VECTOR_DIR) / "ardop_win" / "Ping.wav");  // W1AW > K1ABC
     REQUIRE(wav.has_value());
     const auto receive = [&](Station& st) {
@@ -217,12 +217,27 @@ TEST_CASE("Unconnected Ping: PingAck to this station, CANCELPENDING otherwise") 
             st.modem.capture(std::span(audio).subspan(start, std::min<std::size_t>(1024, audio.size() - start)));
         }
     };
+    // DemodDecode4FSKPing tells the host of every Ping decoded in DISC with
+    // LISTEN on: "PING caller>target S:N quality", after the PENDING notice.
+    const auto pingNotice = [](std::vector<std::string> lines) {
+        REQUIRE(lines.size() >= 2);
+        CHECK(lines[0] == "PENDING");
+        CHECK_MESSAGE(lines[1].starts_with("PING W1AW>K1ABC "), lines[1]);
+        int sn = -99, q = -1;
+        std::istringstream fields(lines[1].substr(16));
+        fields >> sn >> q;
+        CHECK(sn > -20);  // Compute4FSKSN, not clamped as PingAck's is
+        CHECK(sn < 60);
+        CHECK(q >= 50);
+        lines.erase(lines.begin() + 1);
+        return lines;
+    };
     SUBCASE("to me") {
         auto s = harnessSettings();
         s.callsign = "K1ABC";
         Station st(s);
         receive(st);
-        CHECK(st.host.take() == std::vector<std::string>{"PENDING", "PINGREPLY"});
+        CHECK(pingNotice(st.host.take()) == std::vector<std::string>{"PENDING", "PINGREPLY"});
         REQUIRE(st.nextPlay());
         // EncodePingAck's label: "PingAck_S:N= 12dB  Q=80" or "PingAck_S:N> 20dB  Q=80".
         const auto& label = st.modem.lastWaveName();
@@ -235,18 +250,18 @@ TEST_CASE("Unconnected Ping: PingAck to this station, CANCELPENDING otherwise") 
         s.auxCalls = {"K1ABC"};
         Station st(s);
         receive(st);
-        CHECK(st.host.take() == std::vector<std::string>{"PENDING", "PINGREPLY"});
+        CHECK(pingNotice(st.host.take()) == std::vector<std::string>{"PENDING", "PINGREPLY"});
     }
     SUBCASE("not to me, or PingAck disabled") {
         Station st(harnessSettings());
         receive(st);
-        CHECK(st.host.take() == std::vector<std::string>{"PENDING", "CANCELPENDING"});
+        CHECK(pingNotice(st.host.take()) == std::vector<std::string>{"PENDING", "CANCELPENDING"});
         auto s = harnessSettings();
         s.callsign = "K1ABC";
         s.enablePingAck = false;
         Station off(s);
         receive(off);
-        CHECK(off.host.take() == std::vector<std::string>{"PENDING", "CANCELPENDING"});
+        CHECK(pingNotice(off.host.take()) == std::vector<std::string>{"PENDING", "CANCELPENDING"});
         CHECK_FALSE(off.nextPlay(2s));
     }
 }

@@ -289,6 +289,12 @@ void Modem::frameReceived(int frameType, const core::DecodedFrame& frame) {
     // UTC); docs/PORTING.md.
     if (frameType == 0x3D && frame.ok)
         host_.command("PINGACK " + std::to_string(frame.snDb) + " " + std::to_string(frame.quality));
+    // DemodDecode4FSKPing (a good Ping is decoded only in DISC with LISTEN
+    // on): the host hears of every Ping, to it or not, before
+    // ProcessPingFrame answers.
+    if (frameType == 0x3E && frame.ok)
+        host_.command("PING " + frame.caller + ">" + frame.target + " " + std::to_string(frame.snDb) + " " +
+                      std::to_string(frame.quality));
     const auto type = static_cast<std::uint8_t>(frameType);
     const bool data = core::isDataFrame(type);
     const bool fec = settings_.protocolMode == ProtocolMode::fec;

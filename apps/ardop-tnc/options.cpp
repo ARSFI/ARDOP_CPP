@@ -150,6 +150,9 @@ std::string usage() {
            "  --playback <name>       playback device (likewise PLAYBACK)\n"
            "  --list-devices          list the sound devices and exit\n"
            "  --audio null            no sound card (silence in, nothing out)\n"
+           "  --audio-backend <name>  use only this audio system: alsa, pulseaudio, jack\n"
+           "                          (Linux), coreaudio (macOS), wasapi, dsound (Windows);\n"
+           "                          default: the first that works\n"
            "  --ptt <port>            key the radio on this serial port's RTS line\n"
            "                          (COM3, /dev/ttyUSB0); turns radio control on\n"
            "  --ptt-line rts|dtr|both the line(s) --ptt keys (default rts)\n"
@@ -239,6 +242,10 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
                 error = "--audio takes null or device";
                 return std::nullopt;
             }
+        } else if (arg == "--audio-backend") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            c.audioBackend = std::string(*v);
         } else if (arg == "--keep-listening") {
             c.engine.exitWhenHostLeaves = false;
         } else if (arg == "--log") {

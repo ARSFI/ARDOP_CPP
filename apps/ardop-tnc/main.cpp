@@ -58,12 +58,16 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (cl->listDevices) {
-        ardop::audio::DevicePort devices;
+        ardop::audio::DevicePort devices({.backend = cl->audioBackend});
         std::println("Capture devices:");
         for (const auto& name : devices.captureNames()) std::println("  {}", name);
         std::println("Playback devices:");
         for (const auto& name : devices.playbackNames()) std::println("  {}", name);
         if (const auto backend = devices.backendName(); !backend.empty()) std::println("(via {})", backend);
+        if (const auto why = devices.backendError(); !why.empty()) {
+            std::println(stderr, "ardop-tnc: {}", why);
+            return 1;
+        }
         return 0;
     }
 
@@ -89,7 +93,7 @@ int main(int argc, char** argv) {
     std::signal(SIGTERM, onSignal);
 
     ardop::audio::PacedAudioPort nullAudio;
-    ardop::audio::DevicePort soundCard;
+    ardop::audio::DevicePort soundCard({.backend = cl->audioBackend});
     ardop::audio::AudioPort& audio = cl->nullAudio ? static_cast<ardop::audio::AudioPort&>(nullAudio) : soundCard;
     ardop::tnc::Engine engine(cl->engine, audio, {}, log);
     engine.setCodecStartedHook([&] {

@@ -202,6 +202,9 @@ TEST_CASE("ardop-tnc: command line as a host launches ARDOP_Win") {
     CHECK(c->engine.hostSettings.playbackDevice == "Speakers (USB Audio CODEC)");
     CHECK(c->nullAudio);
     CHECK_FALSE(tnc::parseCommandLine({"--audio", "pulse"}, error));
+    c = tnc::parseCommandLine({"--audio-backend", "alsa"}, error);
+    REQUIRE(c);
+    CHECK(c->audioBackend == "alsa");
     c = tnc::parseCommandLine({"--list-devices"}, error);
     REQUIRE(c);
     CHECK(c->listDevices);

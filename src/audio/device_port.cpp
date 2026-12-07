@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <utility>
 
 #include <miniaudio.h>
 
@@ -94,20 +95,49 @@ struct DevicePort::Impl {
     std::size_t capturedRead = 0;
     std::vector<float> backlog;          // device-rate playback the ring has not taken yet
     std::size_t backlogSent = 0;
+    std::string contextError;  // why ensureContext failed
 
-    explicit Impl(Options o) : options(o) {}
+    explicit Impl(Options o) : options(std::move(o)) {}
     ~Impl() {
         close();
         if (contextReady) ma_context_uninit(&context);
     }
 
+    // A backend by name, ignoring case, spaces and punctuation ("alsa",
+    // "coreaudio" for miniaudio's "ALSA", "Core Audio").
+    static bool backendFromName(std::string_view name, ma_backend& backend) {
+        const auto key = [](std::string_view text) {
+            std::string k;
+            for (const char c : text)
+                if (std::isalnum(static_cast<unsigned char>(c)))
+                    k.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+            return k;
+        };
+        const auto wanted = key(name);
+        for (int b = 0; b <= static_cast<int>(ma_backend_null); ++b) {
+            if (key(ma_get_backend_name(static_cast<ma_backend>(b))) == wanted) {
+                backend = static_cast<ma_backend>(b);
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool ensureContext(std::string& error) {
         if (contextReady) return true;
-        ma_backend nullOnly[] = {ma_backend_null};
-        const ma_result r = options.nullBackend ? ma_context_init(nullOnly, 1, nullptr, &context)
-                                                : ma_context_init(nullptr, 0, nullptr, &context);
+        ma_backend only[] = {ma_backend_null};
+        if (!options.nullBackend && !options.backend.empty()) {
+            if (!backendFromName(options.backend, only[0]) || !ma_is_backend_enabled(only[0])) {
+                error = "unknown or unavailable audio backend '" + options.backend + "'";
+                contextError = error;
+                return false;
+            }
+        }
+        const bool one = options.nullBackend || !options.backend.empty();
+        const ma_result r = one ? ma_context_init(only, 1, nullptr, &context) : ma_context_init(nullptr, 0, nullptr, &context);
         if (r != MA_SUCCESS) {
             error = std::string("no audio backend: ") + ma_result_description(r);
+            contextError = error;
             return false;
         }
         contextReady = true;
@@ -368,6 +398,8 @@ std::string DevicePort::openCaptureName() const { return impl_->captureName; }
 std::string DevicePort::openPlaybackName() const { return impl_->playbackName; }
 int DevicePort::captureRate() const { return impl_->captureRate; }
 int DevicePort::playbackRate() const { return impl_->playbackRate; }
+
+std::string DevicePort::backendError() const { return impl_->contextError; }
 
 std::string DevicePort::backendName() const {
     if (!impl_->contextReady) return {};

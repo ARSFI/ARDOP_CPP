@@ -202,3 +202,14 @@ TEST_CASE("Audio: the sound card port on miniaudio's null device") {
     CHECK_FALSE(port.failed());  // stopping on purpose is not a failure
     CHECK(port.readCapture(buffer) == 0);
 }
+
+TEST_CASE("Audio: a named backend, and one that does not exist") {
+    DevicePort port({.backend = "no-such-backend"});
+    CHECK(port.captureNames().empty());
+    std::string error;
+    CHECK_FALSE(port.start(error));
+    CHECK(error.find("no-such-backend") != std::string::npos);
+    DevicePort null({.backend = "null", .periodMs = 10});
+    CHECK_FALSE(null.captureNames().empty());
+    CHECK(null.backendName() == "Null");
+}

@@ -21,6 +21,7 @@ struct CommandLine {
     std::string iniPath;  // empty: none
     std::string logPath;  // empty: stderr
     bool nullAudio = false;    // --audio null: no sound card
+    std::string audioBackend;  // --audio-backend: one miniaudio backend; empty: the first that works
     bool listDevices = false;  // --list-devices
     bool showVersion = false;
     bool showHelp = false;

@@ -27,6 +27,10 @@ public:
     struct Options {
         /// Only miniaudio's null backend (a simulated device: tests).
         bool nullBackend = false;
+        /// One miniaudio backend by name ("alsa", "pulseaudio", "jack",
+        /// "coreaudio", "wasapi", ...); empty: the first that works, in
+        /// miniaudio's order (on Linux PulseAudio/PipeWire before ALSA).
+        std::string backend;
         /// Device period (callback size), ms.
         int periodMs = 20;
     };
@@ -58,6 +62,8 @@ public:
     [[nodiscard]] int playbackRate() const;
     /// Which backend miniaudio chose ("WASAPI", "Core Audio", ...).
     [[nodiscard]] std::string backendName() const;
+    /// Why there is no backend (empty when there is one).
+    [[nodiscard]] std::string backendError() const;
 
 private:
     struct Impl;
