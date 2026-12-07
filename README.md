@@ -28,6 +28,19 @@ Other presets: `release`, `ci` (warnings as errors), `macos-universal`,
 `asan`, `tsan`. The first configure downloads doctest (tests only, pinned by
 SHA-256).
 
+The GUI needs Qt 6.5 or later (Widgets), linked dynamically. With
+Homebrew's Qt on macOS:
+
+```bash
+cmake -S . -B build/gui -DARDOP_BUILD_GUI=ON -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt
+cmake --build build/gui --target ardop-gui
+```
+
+`ardop-gui` takes the same command line, INI file and host interface as
+`ardop-tnc`. `ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]` saves the window
+after that many seconds (default 5) and quits; with
+`QT_QPA_PLATFORM=offscreen` this checks the window without a display.
+
 ## Layout
 
 | Path | Contents |
@@ -37,7 +50,8 @@ SHA-256).
 | `src/host` | Host command interpreter and TCP interface (M4) |
 | `src/audio` | `AudioPort` interface; miniaudio backend (M4) |
 | `apps/ardop-tnc` | Headless TNC |
-| `apps/ardop-gui` | Qt 6 GUI (M5) |
+| `src/display` | The GUI's graphics and status (waterfall, spectrum, constellation, label rules) as plain canvases and text, without Qt |
+| `apps/ardop-gui` | Qt 6 GUI: ARDOP_Win's window over the same engine as ardop-tnc (M5) |
 | `tests` | doctest unit and vector tests; `tests/vectors` is the shared corpus ([format](docs/VECTORS.md)) |
 | `tools` | `ardopwin-harness` (ARDOP_Win 1.0.2.9 run headless: makes and decodes vectors), `vectors/check_swiftardop.py`, `upstream_triage.py` |
 | `docs` | Porting log and vector format |
