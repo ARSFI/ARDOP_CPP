@@ -95,6 +95,14 @@ events except the last bits of `offsetBits` (291 of 300 leaders, at most
 The C++ `Demodulator` reproduces every event, all 284 decodes included
 (ok, data and quality; `tests/receive_trace_tests.cpp`).
 
+## `ardop_win_busy/` (recorded 2026-12-06)
+
+`busy_cases.json`: ARDOP_Win's busy detector block by block on 72 noisy
+inputs (`ardopwin-harness busy-table`, 400 KB; see docs/VECTORS.md). The C++
+`BusyDetector` reproduces every decision; 19368 of the 19404 averages are
+bit-identical on macOS and the rest agree within 1e-9. Not yet re-run on the
+.NET 3.5 x86 runtime.
+
 ## `ardop_win_encoder/` (recorded 2026-12-06)
 
 `encoder_cases.json`: 1726 byte-level encoder cases from the same unmodified

@@ -70,6 +70,20 @@ A port matches a stage when every field matches (the offset within 1e-9 Hz:
 ARDOP_Win's own runtimes differ in its last bits); the hash pins the whole
 mixer/filter output, not only the decision.
 
+## Busy detector (`tests/vectors/ardop_win_busy/busy_cases.json`)
+
+`ardopwin-harness busy-table`: 72 cases (4 frames x S:N +10/0/-8 dB x ARQ
+bandwidth 500, 2000, or 200 switching to 1000 at block 40 x BusyDet 5/10).
+Input: `ardop_win/<frame>.wav` with 1 s of zeros before and 7 s after, then
+upstream's pink noise over the whole (`rndSeed`, as `ardop_win_noisy`),
+clamped to Int16; a port regenerates it with
+`ardop::channel::addUpstreamNoise`. Per 1024-sample block: `raw`
+(BusyDetect3's blnBusy), `busy` (its return), and the Static
+`avgNarrowBits`/`avgWideBits` as IEEE-754 hex. Detector time is capture
+time. A port matches when the decisions are exact and the averages agree
+within 1e-9 (libm's `sin` in the FFT and `pow` vs `x * x` may move the last
+bits).
+
 ## Encoder table (`tests/vectors/ardop_win_encoder/encoder_cases.json`)
 
 `ardopwin-harness encode-table` runs ARDOP_Win's byte encoders, with no

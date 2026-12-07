@@ -41,10 +41,10 @@ From `ARDOP_Win.vbproj` at `bc11cb3`:
 | `EncodeModulate.vb` | 1777 | core | M2 | Byte encoders (`frame_encoder.*`) and modulators/transmit filters (`modulator.*`) done, bit-exact on all 137 vectors; `Mod4FSKFrameID` and CW ID not started | FrameEncoder, FSKFrameIdentifierModulator, FSKTransmitFilter, PSKModulator, ControlFrames, CWIdentifier |
 | `FrameInfo.vb` | 497 | core | M2 | Done (`frame_info.*`) | FrameCatalog |
 | `ReedSoloman8.vb` | 903 | core | M2 | Done (`reed_solomon.*`): encoder, and a literal decoder that matches RSDecode on all 999 `rs-table` cases (35 of them upstream miscorrections past t). `CorrectRawDataWithRS` in `frame_decoder.*` | ReedSolomon (correction never validated in Swift; validate here against M1 vectors). Keep the Rockliff notice. |
-| `FFT.vb` | 406 | core | M2 | Replace | pocketfft behind an interface; only magnitudes are used (busy detector) |
+| `FFT.vb` | 406 | core | M3 | Done (`busy_detector.*`): `FourierTransform` ported literally (the twiddle recurrence decides the rounding); the rest of the file is unused | – |
 | `Globals.vb` | 856 | core / protocol | M2 | Partly done: `vb.hpp` (VB numeric semantics), `crc.*` (CRC16), `callsign.*` (callsign/grid packing, syntax check) | CRC16, CRC8, Callsign |
 | `ARDOPprotocol.vb` | 2368 | protocol | M3 | `ProcessNewSamples`/`DiscardOldSamples` done in core (`frame_receiver.*`, M2): the receive state machine, with the protocol's decisions (FECSend discard, IRS disconnect and BREAK intercepts, FEC/ARQ dispatch) behind `FrameReceiver::Listener`. It reaches ARDOP_Win's outcome on all 297 vectors and the 10 ardopcf captures. The rest not started | ARQEngine (incl. the Main.vb MainPoll/SendFrame parts) |
-| `BusyDetector.vb` | 180 | protocol | M3 | Not started | BusyDetector |
+| `BusyDetector.vb` | 180 | core | M3 | Done (`busy_detector.*`, with `UpdateBusyDetector`'s spectrum and tune lines): all 72 `ardop_win_busy` cases match block by block (raw and held decision; the averages within 1e-9, 99.8 % bit-exact). The DISC-only BUSY TRUE/FALSE messages go with the protocol | BusyDetector |
 | `Main.vb` (status/monitor, capture handler, MainPoll) | 2411 | protocol / apps | M3, M5 | Not started | Monitor, ARDOPModem |
 | `HostInterfaceNoIPWorks.vb` | 1430 | host | M4 | Not started | ARDOPHostInterface (behaviour); TCP is new here. Spec: `ARDOP_Win/Documentation/ARDOP TNC Interface Specification.pdf` |
 | `Channel.vb` | 162 | tools/tests | M2 | Done (`tools/channel`, test-only): reproduces upstream's noise bit-exactly with VB `Rnd`; fading, offset and clock error ported from SwiftARDOP | ARDOPChannel (with Watterson fading, offset, clock error) |
@@ -182,12 +182,14 @@ where they still differ, all on inputs a working TNC never produces.
 | `Decode1CarPSK`, `Decode1Car16QAM` | A count byte longer than the block, after a false CRC match, throws out of `DecodeFrame` before it records the quality. | The frame fails and `lastReceivedFrameQuality()` is left unchanged; carriers that passed earlier in the call stay in the memory, as upstream's Statics do. |
 | `Decode16QAMData` | `CShort(avg * n + mag) / (n + 1)` overflows Int16 (and throws) for large sums; fixed upstream on 2026-10-10. | Computed in Double: the same value wherever upstream does not throw. |
 | `Demod1CarPSK` / `Demod1Car16QAM`, `Track1CarPSK` | Two routines, the 4PSK/8PSK one with an unused cyclic-prefix branch. | One `demod1CarPhase`; the tracker's Statics are one per-instance struct shared by PSK and 16QAM, as upstream's are. |
+| `BusyDetector`, `UpdateBusyDetector` | `Date.UtcNow` / `Now` for the 5 s hold and the 10 s "busy detector disabled" update; `SyncLock`. | Injected clock; single-threaded on the modem worker, so no lock. |
 | `Acquire4FSKFrameType` | Sends `PENDING` to the host for ConReq and Ping frame types; accumulates tuning statistics. | The caller sends `PENDING` (a function of the returned type); statistics not kept yet. |
 
 ## Upstream quirks kept as-is
 
 | Where | Quirk | Decision |
 |---|---|---|
+| `BusyDetect3` | After a bandwidth change the narrow average restarts and records the new tune lines, so the wide average's own restart test then passes and it is filtered instead of restarted.  `SortSignals2` divides the baseline sum by two fewer bins than it sums.  An ARQ bandwidth outside the four `Case`s leaves the previous raw decision. | Mirrored (the vectors cover a bandwidth switch). |
 | `DemodDecode4FSKData` | Memory-ARQ tone averaging resets on every call unless the executable runs from a path containing "debug", and its pass flags are a local, so production ARDOP_Win keeps no 4FSK memory between repeats.  `Decode4FSK600bdData` has the opposite test and does keep passed blocks. | Mirrored: no memory for 50/100 baud, block accumulation for 600 baud.  Re-check if a release changes it; ardopcf does average. |
 | `DemodDecode4FSKConReq` | `Select Case bytFrameType ... Case 31` compares against decimal 31–34, so `intBW` is never set.  Callers derive bandwidth from the frame type instead. | Bandwidth taken from the frame type (`ARDOPConnectBandwidth(frameType:)`). |
 | `CheckValidCallsignSyntax` | Single-letter SSIDs omit `G`; with an SSID only the length of the part before the dash is checked, not its characters. | Mirrored. |

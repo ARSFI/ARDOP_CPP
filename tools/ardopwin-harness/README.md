@@ -35,7 +35,14 @@ dotnet bin/Release/net10.0/ardopwin-harness.dll generate-noisy ../../tests/vecto
 dotnet bin/Release/net10.0/ardopwin-harness.dll decode some.wav other.wav   # any implementation's WAVs
 dotnet bin/Release/net10.0/ardopwin-harness.dll encode-table ../../tests/vectors/ardop_win_encoder/encoder_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll rs-table ../../tests/vectors/ardop_win_rs/rs_decode_cases.json
+dotnet bin/Release/net10.0/ardopwin-harness.dll busy-table ../../tests/vectors ../../tests/vectors/ardop_win_busy/busy_cases.json
 ```
+
+`busy-table` runs `UpdateBusyDetector`'s FFT and the unmodified
+`BusyDetect3` block by block on noisy frames (see `Harness/Busy.vb`). The
+detector's 5 s hold reads `Date.UtcNow`, which the harness cannot shim, so
+before each block it moves the detector's private timestamps back one block
+period by reflection: the detector then runs on capture time.
 
 `encode-table` writes the byte encoders' results on edge cases, with no
 audio ([format](../../docs/VECTORS.md)). Failures are recorded as `Nothing`

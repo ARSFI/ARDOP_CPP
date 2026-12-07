@@ -92,6 +92,9 @@ Module Program
                 Case "rs-table"
                     If args.Length < 2 Then Return Usage()
                     Return RsTable.Write(args(1), UpstreamCommit(), RuntimeDescription())
+                Case "busy-table"
+                    If args.Length < 3 Then Return Usage()
+                    Return Busy.Write(args(1), args(2))
                 Case "encode-table"
                     If args.Length < 2 Then Return Usage()
                     Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
@@ -108,6 +111,7 @@ Module Program
         Console.Error.WriteLine("usage: ardopwin-harness generate <outdir> [--leader-ms N]")
         Console.Error.WriteLine("       ardopwin-harness decode <file.wav>...")
         Console.Error.WriteLine("       ardopwin-harness generate-noisy <outdir>")
+        Console.Error.WriteLine("       ardopwin-harness busy-table <vectordir> <out.json>")
         Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness rs-table <out.json>")
         Console.Error.WriteLine("       ardopwin-harness trace <out.json> <file.wav>...")

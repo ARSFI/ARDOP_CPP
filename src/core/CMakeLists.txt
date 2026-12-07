@@ -9,6 +9,7 @@ add_library(ardop_core
     demodulator_fsk.cpp
     demodulator_psk.cpp
     frame_receiver.cpp
+    busy_detector.cpp
     frame_decoder.cpp
     frame_encoder.cpp
     frame_info.cpp
