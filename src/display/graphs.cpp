@@ -226,10 +226,11 @@ std::optional<Canvas> constellationImage(const core::Constellation& constellatio
 
 // ---- pnlWaterfall_MouseClick -------------------------------------------------
 
+int columnOffsetHz(int x) noexcept { return vb::cint((x - kCentreColumn) * 11.71875); }
+
 std::optional<int> tuneOffsetForClick(int x, protocol::ProtocolState state) noexcept {
     if (state != protocol::ProtocolState::disc && state != protocol::ProtocolState::offline) return std::nullopt;
-    // Each pixel is one FFT bin, 12000 / 1024 Hz.
-    const int offset = vb::cint((x - kCentreColumn) * 11.71875);
+    const int offset = columnOffsetHz(x);
     if (offset == 0) return std::nullopt;
     return offset;
 }

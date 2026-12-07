@@ -1,5 +1,6 @@
 #include "main_window.hpp"
 
+#include <QAccessible>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -33,10 +34,15 @@ QColor qcolor(display::Colour c) {
     return {v.r, v.g, v.b};
 }
 
+QString q(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
+
 /// A label's background as upstream colours it; SystemColors.Control is
-/// the platform's own (so dark mode stays readable).
-void paintLabel(QLabel* label, const display::Label& l) {
+/// the platform's own (so dark mode stays readable).  `spoken` is the name
+/// a screen reader gives it: its caption and its text, since a label's
+/// name would otherwise hide what it shows.
+void paintLabel(QLabel* label, const display::Label& l, const QString& spoken) {
     label->setText(QString::fromStdString(l.text));
+    if (label->accessibleName() != spoken) label->setAccessibleName(spoken);
     QPalette p = QApplication::palette(label);
     if (l.background != display::Colour::control) {
         p.setColor(QPalette::Window, qcolor(l.background));
@@ -123,10 +129,14 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
     // beside the constellation.
     graph_ = new CanvasWidget(display::kGraphWidth, display::kGraphHeight, 2, central);
     graph_->setAccessibleName(tr("Waterfall"));
-    graph_->setToolTip(tr("Click to tune the signal to 1500 Hz (sends TUNE to the host)"));
-    graph_->onColumnClicked([this](int column) { waterfallClicked(column); });
+    graph_->setToolTip(tr("Click a signal to tune it to 1500 Hz (sends TUNE to the host). From the keyboard: "
+                          "Left and Right choose a frequency (Shift: ten steps), Home returns to the centre, "
+                          "Enter tunes."));
+    graph_->onColumnClicked([this](int column) { waterfallClicked(column); }, display::kCentreColumn);
+    graph_->onMarkerMoved([this](int) { nameGraph(); });
     constellation_ = new CanvasWidget(display::kConstellationSize, display::kConstellationSize, 2, central);
     constellation_->setAccessibleName(tr("Constellation"));
+    constellation_->setAccessibleDescription(tr("The last received frame's symbols; its quality is in the Quality label"));
     auto* scale = new QHBoxLayout;
     scale->addWidget(new QLabel(QStringLiteral("-1200"), central));
     scale->addStretch();
@@ -230,9 +240,30 @@ void MainWindow::setGraphMode(display::GraphMode mode, bool save) {
     waterfallAction_->setChecked(mode == display::GraphMode::waterfall);
     spectrumAction_->setChecked(mode == display::GraphMode::spectrum);
     disableAction_->setChecked(mode == display::GraphMode::off);
-    graph_->setAccessibleName(mode == display::GraphMode::spectrum ? tr("Spectrum") : tr("Waterfall"));
+    nameGraph();
     graph_->setOverlayText(mode == display::GraphMode::off ? tr("Graphics Disabled") : QString());
     graph_->setCanvas(display_.graph());
+}
+
+void MainWindow::nameGraph() {
+    QString name = display_.graphMode() == display::GraphMode::spectrum ? tr("Spectrum")
+                   : display_.graphMode() == display::GraphMode::waterfall ? tr("Waterfall")
+                                                                            : tr("Graphics disabled");
+    if (graph_->hasFocus()) {
+        const int hz = display::columnOffsetHz(graph_->marker());
+        name += hz == 0 ? tr(", marker at the centre, 1500 Hz") : tr(", marker %1%2 Hz").arg(hz > 0 ? "+" : "").arg(hz);
+    }
+    if (graph_->accessibleName() != name) graph_->setAccessibleName(name);
+}
+
+void MainWindow::announce(const QString& text) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QAccessibleAnnouncementEvent event(this, text);
+    event.setPoliteness(QAccessible::AnnouncementPoliteness::Polite);
+    QAccessible::updateAccessibility(&event);
+#else
+    (void)text;
+#endif
 }
 
 void MainWindow::requestDrain() {
@@ -249,18 +280,51 @@ void MainWindow::drain() {
 }
 
 void MainWindow::refresh() {
-    paintLabel(state_, display_.state());
-    offset_->setText(display_.offset().empty() ? tr("Offset:") : QString::fromStdString(display_.offset()));
-    paintLabel(received_, display_.receivedFrame());
-    paintLabel(transmitted_, display_.transmittedFrame());
-    if (!display_.quality().empty()) quality_->setText(QString::fromStdString(display_.quality()));
+    const auto& state = display_.state();
+    paintLabel(state_, state, tr("State: %1").arg(QString::fromStdString(state.text)));
+    paintLabel(host_, {host_->text().toStdString(), display::Colour::control}, tr("Host: %1").arg(host_->text()));
+    const QString offset = display_.offset().empty() ? tr("Offset:") : QString::fromStdString(display_.offset());
+    offset_->setText(offset);
+    offset_->setAccessibleName(offset);
+    const auto& received = display_.receivedFrame();
+    paintLabel(received_, received,
+               received.text.empty() ? tr("Received frame: none")
+                                     : tr("Received frame: %1, %2")
+                                           .arg(QString::fromStdString(received.text), q(display_.receivedFrameStatus())));
+    const auto& sent = display_.transmittedFrame();
+    paintLabel(transmitted_, sent,
+               sent.text.empty() ? tr("Transmitted frame: none")
+                                 : tr("Transmitting: %1").arg(QString::fromStdString(sent.text)));
+    if (!display_.quality().empty()) {
+        quality_->setText(QString::fromStdString(display_.quality()));
+        quality_->setAccessibleName(quality_->text());
+    }
     level_->setValue(display_.receiveLevel());
     level_->setStyleSheet(QStringLiteral("QProgressBar::chunk { background-color: %1; }")
                               .arg(qcolor(display_.receiveLevelBar()).name()));
+    const QString band = tr("Receive level %1").arg(q(display_.receiveLevelStatus()));
+    if (level_->accessibleDescription() != band) {
+        level_->setAccessibleDescription(band);
+        level_->setToolTip(band);
+    }
     graph_->setCanvas(display_.graph());
     constellation_->setCanvas(display_.constellation());
-    activity_->setText(QString::fromStdString(display_.activity()));
+    const QString activity = QString::fromStdString(display_.activity());
+    activity_->setText(activity);
+    activity_->setAccessibleName(activity);
     activity_->setVisible(display_.activityVisible());
+
+    // Spoken without moving the focus: the protocol state as it changes,
+    // and the status-bar item (Channel Busy, Calling, Pinging) as it shows.
+    if (const QString now = QString::fromStdString(state.text); now != announcedState_) {
+        if (!announcedState_.isEmpty()) announce(tr("State %1").arg(now));
+        announcedState_ = now;
+    }
+    const QString shown = display_.activityVisible() ? activity : QString();
+    if (shown != announcedActivity_) {
+        if (!shown.isEmpty()) announce(shown);
+        announcedActivity_ = shown;
+    }
     // Send is only offered in DISC and while nothing is playing (MainPoll).
     sendMenu_->setEnabled(display_.protocolState() == ProtocolState::disc && display_.transmittedFrame().text.empty());
 }

@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QStandardPaths>
@@ -25,6 +26,7 @@
 
 #include "ardop/audio/device_port.hpp"
 #include "ardop/audio/paced_port.hpp"
+#include "accessibility_dump.hpp"
 #include "ardop/core/version.hpp"
 #include "engine_thread.hpp"
 #include "main_window.hpp"
@@ -177,15 +179,24 @@ int main(int argc, char** argv) {
         }
         if (std::getenv("ARDOP_GUI_SNAPSHOT_SETUP") != nullptr)
             QTimer::singleShot(1000, &window, [&window] { window.openSetup(); });
-        QTimer::singleShot(seconds * 1000, &window, [&window, path] {
+        // ARDOP_GUI_A11Y_DUMP=<file.txt> writes the accessibility tree too.
+        const QString treePath = QString::fromLocal8Bit(std::getenv("ARDOP_GUI_A11Y_DUMP"));
+        QTimer::singleShot(seconds * 1000, &window, [&window, path, treePath] {
+            QString tree;
             if (auto* dialog = QApplication::activeModalWidget()) {
                 QString setupPath = path;
                 setupPath.insert(setupPath.lastIndexOf('.'), QStringLiteral("-setup"));
                 dialog->grab().save(setupPath);
+                tree += ardop::gui::accessibilityTree(dialog) + '\n';
                 dialog->close();
             }
             window.drain();
             window.grab().save(path);
+            if (!treePath.isEmpty()) {
+                QFile file(treePath);
+                if (file.open(QIODevice::WriteOnly | QIODevice::Text))
+                    file.write((ardop::gui::accessibilityTree(&window) + '\n' + tree).toUtf8());
+            }
             window.close();
         });
     }

@@ -40,27 +40,33 @@ QCheckBox* check(QWidget* parent, const QString& text, bool value, const QString
     return c;
 }
 
-/// An editable combo with `items`, showing `text` (added if missing).
-QComboBox* combo(QWidget* parent, const QStringList& items, const QString& text, const QString& tip) {
+/// An editable combo with `items`, showing `text` (added if missing).  An
+/// editable combo's accessible name would be its text, so it is named.
+QComboBox* combo(QWidget* parent, const QString& name, const QStringList& items, const QString& text,
+                 const QString& tip) {
     auto* c = new QComboBox(parent);
     c->setEditable(true);
     c->addItems(items);
     c->setCurrentText(text);
     c->setToolTip(tip);
+    c->setAccessibleName(name);
+    c->setAccessibleDescription(tip);
+    c->lineEdit()->setAccessibleName(name);
     return c;
 }
 
 /// BasicSetup_Load: a device combo is LightGreen when the setting is one
 /// of the system's devices, LightSalmon when not (and says so in words).
-QComboBox* deviceCombo(QWidget* parent, const QStringList& devices, const QString& current, const QString& kind) {
-    auto* c = combo(parent, devices, current,
-                    QStringLiteral("Installed %1 devices.  Green background indicates device in ini file is present; "
-                                   "red indicates it is not.")
-                        .arg(kind));
+QComboBox* deviceCombo(QWidget* parent, const QString& name, const QStringList& devices, const QString& current,
+                       const QString& kind) {
+    const QString tip = QStringLiteral("Installed %1 devices.  Green background indicates device in ini file is "
+                                       "present; red indicates it is not.")
+                            .arg(kind);
+    auto* c = combo(parent, name, devices, current, tip);
     const bool found = devices.contains(current);
     c->setStyleSheet(QStringLiteral("QComboBox { background-color: %1; color: black; }")
                          .arg(found ? QStringLiteral("#90EE90") : QStringLiteral("#FFA07A")));
-    c->setAccessibleDescription(found ? QStringLiteral("Device found") : QStringLiteral("Device not found"));
+    c->setAccessibleDescription((found ? QStringLiteral("Device found. ") : QStringLiteral("Device not found. ")) + tip);
     return c;
 }
 
@@ -82,18 +88,18 @@ SetupDialog::SetupDialog(const tnc::Setup& s, const QStringList& captureDevices,
     auto* tnc = new QGroupBox(tr("TNC Parameters"), this);
     callsign_ = new QLineEdit(qs(s.callsign), tnc);
     callsign_->setToolTip(tr("7 character max callsign + optional -SSID (-1 to -15 or -A to -Z) "));
-    capture_ = deviceCombo(tnc, captureDevices, qs(s.captureDevice), tr("Capture"));
-    playback_ = deviceCombo(tnc, playbackDevices, qs(s.playbackDevice), tr("Playback"));
+    capture_ = deviceCombo(tnc, tr("Sound Card Capture Device"), captureDevices, qs(s.captureDevice), tr("Capture"));
+    playback_ = deviceCombo(tnc, tr("Sound Card Playback Device"), playbackDevices, qs(s.playbackDevice), tr("Playback"));
     QStringList bandwidths;
     for (const auto b : tnc::kArqBandwidths) bandwidths << qs(b);
-    bandwidth_ = combo(tnc, bandwidths, qs(s.arqBandwidth),
+    bandwidth_ = combo(tnc, tr("ARQ Bandwidth"), bandwidths, qs(s.arqBandwidth),
                        tr("Sets the highest bandwidth this station will use or the forced bandwidth. "));
     QStringList modes;
     for (const auto m : tnc::kProtocolModes) modes << qs(m);
-    protocolMode_ = combo(tnc, modes, qs(s.protocolMode), tr("Select protocol Mode ARQ or FEC"));
+    protocolMode_ = combo(tnc, tr("Protocol Mode"), modes, qs(s.protocolMode), tr("Select protocol Mode ARQ or FEC"));
     QStringList fecModes;
     for (const auto m : core::allDataModes()) fecModes << qs(m);
-    fecMode_ = combo(tnc, fecModes, qs(s.fecMode),
+    fecMode_ = combo(tnc, tr("FEC Frame Type"), fecModes, qs(s.fecMode),
                      tr("Sets the Frame type (modulation and bandwidth) used for FEC frames"));
     leader_ = spin(tnc, tnc::kLeaderLengthRange, s.leaderLength, tr("Leader + Sync (120 - 2500 ms)  Default = 160 ms"));
     trailer_ = spin(tnc, tnc::kTrailerLengthRange, s.trailerLength,

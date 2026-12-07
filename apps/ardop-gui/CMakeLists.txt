@@ -5,6 +5,8 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 
 add_executable(ardop-gui
     main.cpp
+    accessibility_dump.cpp
+    accessibility_dump.hpp
     main_window.cpp
     main_window.hpp
     canvas_widget.cpp

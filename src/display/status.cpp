@@ -91,4 +91,22 @@ Canvas StatusDisplay::graph() const {
     return blank;
 }
 
+std::string_view StatusDisplay::receivedFrameStatus() const noexcept {
+    if (received_.text.empty()) return {};
+    switch (received_.background) {
+        case Colour::khaki: return "receiving";
+        case Colour::lightGreen: return "decoded";
+        case Colour::lightSalmon: return "failed";
+        default: return {};
+    }
+}
+
+std::string_view StatusDisplay::receiveLevelStatus() const noexcept {
+    switch (receiveLevelBar()) {
+        case Colour::skyBlue: return "low";
+        case Colour::lightSalmon: return "high";
+        default: return "good";
+    }
+}
+
 }  // namespace ardop::display

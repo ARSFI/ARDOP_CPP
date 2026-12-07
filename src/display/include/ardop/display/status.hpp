@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 #include "ardop/display/canvas.hpp"
 #include "ardop/display/graphs.hpp"
@@ -47,6 +48,15 @@ public:
     [[nodiscard]] const Canvas& constellation() const noexcept { return constellation_; }
     [[nodiscard]] int receiveLevel() const noexcept { return level_; }  // prgReceiveLevel, 0-181
     [[nodiscard]] Colour receiveLevelBar() const noexcept { return receiveLevelColour(level_); }
+
+    // What the colours say, in words, for screen readers (the colour is
+    // never the only signal):
+    /// lblRcvFrame's Khaki / LightGreen / LightSalmon: "receiving",
+    /// "decoded", "failed"; empty when the label is blank.
+    [[nodiscard]] std::string_view receivedFrameStatus() const noexcept;
+    /// prgReceiveLevel's SkyBlue / LightGreen / LightSalmon: "low", "good",
+    /// "high" (too loud).
+    [[nodiscard]] std::string_view receiveLevelStatus() const noexcept;
     /// The status-bar item (mnuBusy / ChannelBusyToolStripMenuItem).
     [[nodiscard]] const std::string& activity() const noexcept { return activity_; }
     [[nodiscard]] bool activityVisible() const noexcept { return activityVisible_; }

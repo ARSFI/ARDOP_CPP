@@ -45,7 +45,9 @@ Support/ARDOP TNC` on macOS, `%LOCALAPPDATA%\ARDOP TNC` on Windows,
 
 `ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]` saves the window after that
 many seconds (default 5) and quits; with `ARDOP_GUI_SNAPSHOT_SETUP=1` the
-setup form is saved too, as `<file>-setup.png`. With
+setup form is saved too, as `<file>-setup.png`, and
+`ARDOP_GUI_A11Y_DUMP=<file.txt>` writes what screen readers are given
+(roles, names, values). With
 `QT_QPA_PLATFORM=offscreen` this checks the window without a display.
 
 ## Layout

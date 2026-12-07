@@ -219,6 +219,8 @@ TEST_CASE("display: a click on the waterfall tunes (pnlWaterfall_MouseClick)") {
     CHECK(display::tuneOffsetForClick(119, ProtocolState::disc) == 188);  // 187.5 to even
     CHECK(display::tuneOffsetForClick(151, ProtocolState::disc) == 562);  // 562.5 to even
     CHECK_FALSE(display::tuneOffsetForClick(103, ProtocolState::disc));  // no offset
+    CHECK(display::columnOffsetHz(151) == 562);
+    CHECK(display::columnOffsetHz(0) == -1207);  // -103 * 11.71875 = -1207.03
     CHECK_FALSE(display::tuneOffsetForClick(120, ProtocolState::irs));  // only in DISC/OFFLINE
 }
 
@@ -241,12 +243,16 @@ TEST_CASE("display: status labels from the monitor feed (tmrPoll)") {
     using Phase = mon::ReceivedFrame::Phase;
     d.apply(mon::ReceivedFrame{mon::ReceivedFrame::Frame{"DataACK_Q90", Phase::receiving}});
     CHECK(d.receivedFrame() == display::Label{"DataACK_Q90", Colour::khaki});
+    CHECK(d.receivedFrameStatus() == "receiving");
     d.apply(mon::ReceivedFrame{mon::ReceivedFrame::Frame{"DataACK_Q90", Phase::decoded}});
     CHECK(d.receivedFrame().background == Colour::lightGreen);
+    CHECK(d.receivedFrameStatus() == "decoded");
     d.apply(mon::ReceivedFrame{mon::ReceivedFrame::Frame{"4PSK.500.100.E", Phase::failed}});
     CHECK(d.receivedFrame().background == Colour::lightSalmon);
+    CHECK(d.receivedFrameStatus() == "failed");
     d.apply(mon::ReceivedFrame{});
     CHECK(d.receivedFrame() == display::Label{});
+    CHECK(d.receivedFrameStatus().empty());
 
     d.apply(mon::TransmittedFrame{"ConReq500M W1AW>K1ABC"});
     CHECK(d.transmittedFrame() == display::Label{"ConReq500M W1AW>K1ABC", Colour::lightSalmon});
@@ -266,11 +272,14 @@ TEST_CASE("display: status labels from the monitor feed (tmrPoll)") {
 
     d.apply(mon::ReceiveLevel{50});
     CHECK(d.receiveLevelBar() == Colour::skyBlue);
+    CHECK(d.receiveLevelStatus() == "low");
     d.apply(mon::ReceiveLevel{100});
     CHECK(d.receiveLevelBar() == Colour::lightGreen);
+    CHECK(d.receiveLevelStatus() == "good");
     d.apply(mon::ReceiveLevel{171});
     CHECK(d.receiveLevel() == 171);
     CHECK(d.receiveLevelBar() == Colour::lightSalmon);
+    CHECK(d.receiveLevelStatus() == "high");
 
     // A plottable constellation replaces the plot and the label; one
     // upstream rejects before plotting changes neither.

@@ -65,6 +65,10 @@ private:
     void sendTwoTone();
     void abort();
     void waterfallClicked(int column);
+    void nameGraph();
+    /// Tell a screen reader (an announcement: it is spoken without moving
+    /// the focus), as a status the user should hear.
+    void announce(const QString& text);
 
     tnc::EngineThread& engine_;
     tnc::EventQueue& queue_;
@@ -85,6 +89,8 @@ private:
     QLabel* activity_ = nullptr;
     QPlainTextEdit* log_ = nullptr;
     QAction* sendMenu_ = nullptr;
+    QString announcedState_;
+    QString announcedActivity_;
     QAction* waterfallAction_ = nullptr;
     QAction* spectrumAction_ = nullptr;
     QAction* disableAction_ = nullptr;

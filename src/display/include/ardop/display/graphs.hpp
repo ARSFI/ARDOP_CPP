@@ -80,6 +80,10 @@ private:
 /// the bitmap, which leaves the last plot showing.
 [[nodiscard]] std::optional<Canvas> constellationImage(const core::Constellation& constellation);
 
+/// The offset from 1500 Hz (Hz, rounded to even) of panel column x: one FFT
+/// bin, 12000 / 1024 Hz, per column.
+[[nodiscard]] int columnOffsetHz(int x) noexcept;
+
 /// pnlWaterfall_MouseClick: the TUNE offset (Hz) for a click at column x,
 /// in DISC or OFFLINE only, and not for the centre (0).  Upstream sends the
 /// host `TUNE <offset>` (or retunes the radio under rig control).
