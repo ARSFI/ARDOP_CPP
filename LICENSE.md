@@ -1,11 +1,27 @@
-# Licence
+MIT License
 
-Copyright © ARSFI (Amateur Radio Safety Foundation, Inc.) and the ARDOP
-contributors, including Rick Muething, KN6KB.
+Copyright (c) 2014-2026 Amateur Radio Safety Foundation, Inc. (ARSFI) and the
+ARDOP contributors, including Rick Muething, KN6KB, and Phil Sherrod
 
-**The licence for this repository has not been chosen yet.** ARSFI will
-select it (see the plan's open decisions). Until then, all rights are
-reserved, and this source may not be redistributed outside ARSFI.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-Third-party components keep their own licences; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+This licence covers the ARDOP code written by the copyright holders above. It
+does not cover third-party components, which keep their own licences; see
+THIRD_PARTY_NOTICES.md. Qt, used only by the GUI app, is LGPLv3 and linked
+dynamically.

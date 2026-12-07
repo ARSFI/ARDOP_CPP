@@ -6,7 +6,7 @@ the GUI app.
 
 | Component | Used by | Licence | Status |
 |---|---|---|---|
-| ARDOP / ARDOP_Win protocol and algorithms | everything | ARSFI; Copyright 2014-2026 Rick Muething, KN6KB, and the ARDOP contributors | Ported from ARSFI/ARDOP `bc11cb3` |
+| ARDOP / ARDOP_Win protocol and algorithms | everything | MIT (this repository); Copyright 2014-2026 ARSFI and the ARDOP contributors, including Rick Muething, KN6KB | Ported from ARSFI/ARDOP `bc11cb3` |
 | Reed-Solomon coder (Simon Rockliff, 1989/1991) | core | Rockliff permission notice (below) | Arrives in M2 |
 | doctest 2.4.12 | tests only, not shipped | MIT | In use |
 | ardopcf test captures | tests only, not shipped | MIT (ardopcf: Rick Muething, John Wiseman, Peter LaRue) | In use |
