@@ -1,0 +1,160 @@
+{
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness generate-noisy on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "notes": "ARDOP_Win decoding each frame at every whole S:N from +25 to -20 dB (pink noise 0-3 kHz, Channel.vb), one fixed noise seed per step. passDb is the bottom of the lowest run of 5 steps that all decode; failDb is the step below it; failingStepsAbovePass lists isolated failures above passDb; decodesAtDb lists every step that decoded. passDb is null when no 5-step run exists. One noise realisation per step, so this is a regression reference, not a threshold measurement.",
+  "frames": [{
+      "frameName": "4PSK.200.100.E",
+      "frameType": 64,
+      "passDb": -3,
+      "failDb": -4,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [-5, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "4PSK.200.100S.E",
+      "frameType": 66,
+      "passDb": -5,
+      "failDb": -6,
+      "failingStepsAbovePass": [0],
+      "decodesAtDb": [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "8PSK.200.100.E",
+      "frameType": 68,
+      "passDb": 1,
+      "failDb": 0,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "16QAM.200.100.E",
+      "frameType": 70,
+      "passDb": 2,
+      "failDb": 1,
+      "failingStepsAbovePass": [15, 25],
+      "decodesAtDb": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    }, {
+      "frameName": "4FSK.200.50S.E",
+      "frameType": 72,
+      "passDb": -8,
+      "failDb": -9,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "4FSK.500.100.E",
+      "frameType": 74,
+      "passDb": -5,
+      "failDb": -6,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "4FSK.500.100S.E",
+      "frameType": 76,
+      "passDb": -5,
+      "failDb": -6,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "4PSK.500.100.E",
+      "frameType": 80,
+      "passDb": 0,
+      "failDb": -1,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "8PSK.500.100.E",
+      "frameType": 82,
+      "passDb": 6,
+      "failDb": 5,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "16QAM.500.100.E",
+      "frameType": 84,
+      "passDb": 7,
+      "failDb": 6,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "4PSK.1000.100.E",
+      "frameType": 96,
+      "passDb": 3,
+      "failDb": 2,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "8PSK.1000.100.E",
+      "frameType": 98,
+      "passDb": 9,
+      "failDb": 8,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "16QAM.1000.100.E",
+      "frameType": 100,
+      "passDb": 11,
+      "failDb": 10,
+      "failingStepsAbovePass": [22],
+      "decodesAtDb": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25]
+    }, {
+      "frameName": "4PSK.2000.100.E",
+      "frameType": 112,
+      "passDb": 7,
+      "failDb": 6,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "8PSK.2000.100.E",
+      "frameType": 114,
+      "passDb": 13,
+      "failDb": 12,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "16QAM.2000.100.E",
+      "frameType": 116,
+      "passDb": 15,
+      "failDb": 14,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "4FSK.2000.600.E",
+      "frameType": 122,
+      "passDb": 4,
+      "failDb": 3,
+      "failingStepsAbovePass": [9, 11, 16, 21, 25],
+      "decodesAtDb": [4, 5, 6, 7, 8, 10, 12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24]
+    }, {
+      "frameName": "4FSK.2000.600S.E",
+      "frameType": 124,
+      "passDb": null,
+      "failDb": null,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [4, 5, 6, 7, 9, 11, 13, 15, 16, 17, 19, 20, 21, 22, 24, 25]
+    }, {
+      "frameName": "BREAK",
+      "frameType": 35,
+      "passDb": -8,
+      "failDb": -9,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [-11, -10, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "DataACK_Q80",
+      "frameType": 245,
+      "passDb": -10,
+      "failDb": -11,
+      "failingStepsAbovePass": [3],
+      "decodesAtDb": [-12, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "IDFrame",
+      "frameType": 48,
+      "passDb": -7,
+      "failDb": -8,
+      "failingStepsAbovePass": [],
+      "decodesAtDb": [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    }, {
+      "frameName": "ConReq500M",
+      "frameType": 50,
+      "passDb": -6,
+      "failDb": -7,
+      "failingStepsAbovePass": [17],
+      "decodesAtDb": [-8, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25]
+    }]
+}

@@ -50,7 +50,7 @@ TEST_CASE("Every vector is a 12 kHz 16-bit mono WAV with a complete JSON sidecar
             CHECK(json.find(key) != std::string::npos);
         }
     }
-    CHECK(count >= 147);  // 137 ardop_win + 10 ardopcf
+    CHECK(count >= 307);  // 137 ardop_win + 80 noisy + 80 channel + 10 ardopcf
 }
 
 TEST_CASE("ARDOP_Win vectors carry their provenance and expected decode") {

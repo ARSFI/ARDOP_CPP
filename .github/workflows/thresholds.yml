@@ -1,0 +1,37 @@
+name: Thresholds
+
+# The full weak-signal sweep (tools/channel ardop-thresholds): every classic
+# frame through Channel.vb pink noise in 2 dB steps, 5 tries each, against
+# SwiftARDOP's table.  CI runs a slice of it (tests/threshold_tests.cpp);
+# this runs all of it nightly and on demand.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    env:
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure
+        run: cmake --preset ci
+      - name: Build
+        run: cmake --build --preset ci --parallel --target ardop-thresholds
+      - name: Sweep (no impairments)
+        run: build/ci/tools/channel/ardop-thresholds --counts | tee thresholds.txt
+      - name: Sweep (-90 Hz, +150 ppm)
+        if: always()
+        run: build/ci/tools/channel/ardop-thresholds --offset -90 --ppm 150 | tee -a thresholds.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thresholds
+          path: thresholds.txt

@@ -1,16 +1,25 @@
 # ARDOP Cross Platform Project (CPP) – cross-platform ARDOP TNC (C++)
 
-A C++ port of ARSFI's ARDOP_Win TNC for Windows, macOS and Linux, with a
-Qt 6 GUI and a headless mode. Hosts (Winlink Express, Pat, MacWinlink)
-connect over the standard ARDOP TCP host interface. Downloads are to be
-hosted on winlink.org.
+The name reads two ways. **CPP** is C++, the language it is written in,
+and **CPP** is Cross-Platform Project, what it is for: one ARDOP TNC,
+built from one source, for Windows, macOS and Linux.
+
+ARDOP_CPP is a C++ port of ARSFI's ARDOP_Win TNC, with a Qt 6 GUI and a
+headless mode. Hosts (Winlink Express, Pat, MacWinlink) connect over the
+standard ARDOP TCP host interface. Downloads are to be hosted on
+winlink.org.
 
 - **Upstream spec:** ARDOP_Win **1.0.2.9** (ARSFI/ARDOP `bc11cb3`), classic
   modes only. OFDM/LDPC/Burst waits until upstream freezes them.
-- **Status:** milestone **M1** (golden vectors). There is no modem yet.
-  `tests/vectors/ardop_win` holds 137 frames from the unmodified ARDOP_Win
-  1.0.2.9 sources (clean, and damaged at and past the Reed-Solomon limit),
-  made by `tools/ardopwin-harness`. See
+- **Status:** milestones M0 to M3 are done: the modem and protocol
+  reproduce ARDOP_Win 1.0.2.9 frame for frame (`tests/vectors` holds
+  ARDOP_Win's own frames, noisy and channel cases, and scripted ARQ
+  exchanges). M4, the headless TNC `ardop-tnc`, interoperates with
+  ardopcf and Pat on Linux and macOS ([docs/INTEROP.md](docs/INTEROP.md));
+  the Winlink Express check on Windows is still to run. M5, the Qt GUI
+  `ardop-gui`, has ARDOP_Win's window, menus and setup form (not yet its
+  Optional Radio Setup); the live screen-reader checks are still to run.
+  Not yet released: no installers or signed builds. Deviations from upstream are in
   [docs/PORTING.md](docs/PORTING.md).
 
 ## Build
@@ -28,6 +37,28 @@ Other presets: `release`, `ci` (warnings as errors), `macos-universal`,
 `asan`, `tsan`. The first configure downloads doctest (tests only, pinned by
 SHA-256).
 
+The GUI needs Qt 6.5 or later (Widgets), linked dynamically. With
+Homebrew's Qt on macOS:
+
+```bash
+cmake -S . -B build/gui -DARDOP_BUILD_GUI=ON -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt
+cmake --build build/gui --target ardop-gui
+```
+
+`ardop-gui` takes the same command line, INI file and host interface as
+`ardop-tnc`. It keeps its settings in `ARDOP_Win TNC.ini` (ARDOP_Win's
+format, so an existing file can be copied in) and a log a day in `Logs`,
+both in the user's application data folder (`~/Library/Application
+Support/ARDOP TNC` on macOS, `%LOCALAPPDATA%\ARDOP TNC` on Windows,
+`~/.config/ARDOP TNC` on Linux); `--ini` and `--log` choose others.
+
+`ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]` saves the window after that
+many seconds (default 5) and quits; with `ARDOP_GUI_SNAPSHOT_SETUP=1` the
+setup form is saved too, as `<file>-setup.png`, and
+`ARDOP_GUI_A11Y_DUMP=<file.txt>` writes what screen readers are given
+(roles, names, values). With
+`QT_QPA_PLATFORM=offscreen` this checks the window without a display.
+
 ## Layout
 
 | Path | Contents |
@@ -37,7 +68,8 @@ SHA-256).
 | `src/host` | Host command interpreter and TCP interface (M4) |
 | `src/audio` | `AudioPort` interface; miniaudio backend (M4) |
 | `apps/ardop-tnc` | Headless TNC |
-| `apps/ardop-gui` | Qt 6 GUI (M5) |
+| `src/display` | The GUI's graphics and status (waterfall, spectrum, constellation, label rules) as plain canvases and text, without Qt |
+| `apps/ardop-gui` | Qt 6 GUI: ARDOP_Win's window over the same engine as ardop-tnc (M5) |
 | `tests` | doctest unit and vector tests; `tests/vectors` is the shared corpus ([format](docs/VECTORS.md)) |
 | `tools` | `ardopwin-harness` (ARDOP_Win 1.0.2.9 run headless: makes and decodes vectors), `vectors/check_swiftardop.py`, `upstream_triage.py` |
 | `docs` | Porting log and vector format |

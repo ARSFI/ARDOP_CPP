@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(ardop
     VERSION 0.1.0
-    DESCRIPTION "Cross-platform ARDOP TNC (C++ port of ARSFI ARDOP_Win)"
+    DESCRIPTION "ARDOP_CPP, the ARDOP Cross-Platform Project: a C++ port of ARSFI ARDOP_Win"
     LANGUAGES CXX)
 
 # Upstream spec this port follows: ARSFI/ARDOP ARDOP_Win, classic baseline.
@@ -24,23 +24,32 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(ArdopCompilerOptions)
 include(ArdopVersion)
 
-# Layering: core <- protocol <- host; audio is separate and is the only
-# module that touches hardware.  Each module has its own include root so a
-# lower module cannot include a higher one's headers.
+# Layering: core <- protocol <- host, and protocol <- display (the GUI's
+# graphics, without Qt); audio (sound cards) and rig (serial PTT) are
+# separate and are the only modules that touch hardware.  Each module has
+# its own include root so a lower module cannot include a higher one's
+# headers.
 add_subdirectory(src/core)
 add_subdirectory(src/protocol)
 add_subdirectory(src/host)
 add_subdirectory(src/audio)
+add_subdirectory(src/rig)
+add_subdirectory(src/display)
 
 if(ARDOP_BUILD_APPS)
     add_subdirectory(apps/ardop-tnc)
+    add_subdirectory(tools/decode)
 endif()
 if(ARDOP_BUILD_GUI)
+    if(NOT ARDOP_BUILD_APPS)
+        message(FATAL_ERROR "ARDOP_BUILD_GUI needs ARDOP_BUILD_APPS (the GUI runs the ardop-tnc engine).")
+    endif()
     add_subdirectory(apps/ardop-gui)
 endif()
 
 if(ARDOP_BUILD_TESTS)
     enable_testing()
     include(ArdopDependencies)
+    add_subdirectory(tools/channel)
     add_subdirectory(tests)
 endif()

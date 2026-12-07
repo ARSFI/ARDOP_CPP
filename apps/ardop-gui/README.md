@@ -1,6 +1,8 @@
 # ardop-gui (milestone M5)
 
-Qt 6 Widgets front end: waterfall, spectrum, constellation, levels, state,
-setup (devices, host ports, drive level) and logs.  Qt is linked
-dynamically (LGPLv3); see THIRD_PARTY_NOTICES.md.  Enabled with
-`-DARDOP_BUILD_GUI=ON` once it has sources.
+ARDOP_CPP's Qt 6 Widgets front end: ARDOP_Win's window (state, host,
+frame and quality labels, receive level, waterfall or spectrum,
+constellation), its menus and its setup form, over the same engine as
+`ardop-tnc`. Qt is linked dynamically (LGPLv3); see
+THIRD_PARTY_NOTICES.md. Built with `-DARDOP_BUILD_GUI=ON` (see the
+top-level README).

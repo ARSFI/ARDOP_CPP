@@ -1,9 +1,31 @@
 add_executable(ardop_tests
+    audio_tests.cpp
+    channel_tests.cpp
+    display_tests.cpp
+    frame_encoder_tests.cpp
     main.cpp
+    modulator_tests.cpp
+    protocol_tests.cpp
+    fec_tests.cpp
+    host_tests.cpp
+    host_link_tests.cpp
+    arq_tests.cpp
+    arq_conformance_tests.cpp
+    arq_channel_tests.cpp
+    monitor_tests.cpp
+    threshold_tests.cpp
+    receive_trace_tests.cpp
+    frame_receiver_tests.cpp
+    busy_detector_tests.cpp
+    rig_tests.cpp
+    rs_decoder_tests.cpp
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)
-target_link_libraries(ardop_tests PRIVATE ardop::core ardop::audio ardop::options doctest::doctest)
+target_link_libraries(ardop_tests PRIVATE ardop::core ardop::protocol ardop::host ardop::channel ardop::audio ardop::rig ardop::display ardop::options doctest::doctest)
+if(WIN32)
+    target_link_libraries(ardop_tests PRIVATE ws2_32)  # support/tcp_client.hpp
+endif()
 target_compile_definitions(ardop_tests PRIVATE
     ARDOP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vectors"
     # Include the real standard headers instead of doctest's forward
@@ -15,4 +37,10 @@ if(_ardop_doctest_cmake)
     doctest_discover_tests(ardop_tests)
 else()
     add_test(NAME ardop_tests COMMAND ardop_tests)
+endif()
+
+# ardop-tnc end to end (needs the app's engine library).
+if(TARGET ardop::tnc_engine)
+    target_sources(ardop_tests PRIVATE tnc_tests.cpp engine_thread_tests.cpp setup_tests.cpp)
+    target_link_libraries(ardop_tests PRIVATE ardop::tnc_engine)
 endif()

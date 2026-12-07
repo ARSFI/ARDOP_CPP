@@ -60,6 +60,10 @@
     <Compile Include="$(UpstreamDir)/WaveTools.vb" />
     <!-- Main.vb UpdatePhaseConstellation / Update4FSKConstellation, extracted verbatim. -->
     <Compile Include="$(MSBuildProjectDirectory)/upstream/MainConstellation.vb" />
+    <!-- HostInterfaceNoIPWorks.ProcessCommandFromHost / CheckGSSyntax and
+         Radio.strSupportedRadios, extracted (host-script). -->
+    <Compile Include="$(MSBuildProjectDirectory)/upstream/HostCommands.vb" />
+    <Compile Include="$(MSBuildProjectDirectory)/upstream/RadioModels.vb" />
   </ItemGroup>
 
   <ItemGroup>

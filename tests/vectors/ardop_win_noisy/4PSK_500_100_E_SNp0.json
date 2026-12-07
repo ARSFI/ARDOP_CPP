@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "frameName": "4PSK.500.100.E",
+  "frameType": 80,
+  "kind": "noisy",
+  "cleanVector": "ardop_win/4PSK_500_100_E",
+  "sessionIdentifier": 255,
+  "payloadHex": "D69751F152F3738B9FB0EFE5C9D1C5640C92CFE6E70E64C96A2B70BAE4604261E63F17FBA74E755300B4598A58E03BB05ADCF2CEC7613C4BEE5E60A683C30489EA7904068451064148D11688D02DEFED1B45BDB4E989A5E266566278397A86EC131409BE487E9348AADAD82AE919FB061728F78193F28C0DF7A8983C67A13900",
+  "payloadLength": 128,
+  "encodedHex": "50AF40D69751F152F3738B9FB0EFE5C9D1C5640C92CFE6E70E64C96A2B70BAE4604261E63F17FBA74E755300B4598A58E03BB05ADCF2CEC7613C4BEE5E60A683C3048979B9437E0F24EE412ACF8E0E0DF8BEC39A82627BAC25A6CEE683EA72A8672037052540EA7904068451064148D11688D02DEFED1B45BDB4E989A5E266566278397A86EC131409BE487E9348AADAD82AE919FB061728F78193F28C0DF7A8983C67A13900F170F7A55F2E81CEA4E336D26A6425CAC33710E816935D0810DB4DADD0B0576A8E42",
+  "sampleRate": 12000,
+  "sampleCount": 57137,
+  "samplesSha256": "faec6807de510056f17efc123a0118c5032886f54a41044b57ad8ff5784513bd",
+  "leaderMs": 240,
+  "channel": {
+    "model": "ARDOP_Win Channel.AddPinkNoiseToFloat (Test form AddNoise)",
+    "snDb": 0,
+    "rndSeed": 8100,
+    "noiseLeaderSamples": 4096,
+    "level": "pass",
+    "thresholdPassDb": 0,
+    "thresholdFailDb": -1
+  },
+  "parameters": {
+    "modulation": "4PSK",
+    "carriers": 2,
+    "baud": 100,
+    "dataLength": 64,
+    "rsLength": 32
+  },
+  "source": "ARDOP_Win 1.0.2.9 (unmodified VB sources) via ardopwin-harness generate-noisy on .NET 10.0.11 Arm64 on macOS 27.2.1",
+  "upstreamCommit": "bc11cb3770b23cbe06d4db2f357fbee134808274",
+  "recorded": "2026-12-06",
+  "expected": {
+    "decodeOK": true,
+    "frames": 1,
+    "statusText": "4PSK.500.100.E",
+    "quality": 66,
+    "lastRcvdFrameQuality": 66,
+    "hostData": ["464543D69751F152F3738B9FB0EFE5C9D1C5640C92CFE6E70E64C96A2B70BAE4604261E63F17FBA74E755300B4598A58E03BB05ADCF2CEC7613C4BEE5E60A683C30489EA7904068451064148D11688D02DEFED1B45BDB4E989A5E266566278397A86EC131409BE487E9348AADAD82AE919FB061728F78193F28C0DF7A8983C67A13900"]
+  },
+  "notes": "The clean ardop_win frame with upstream's pink noise: Rnd(-rndSeed), then AddPinkNoiseToFloat(samples, snDb, 0) (S:N is power in 0-3 kHz relative to the whole frame's RMS; 4096 samples of noise alone come first), then CInt to Int32. Decoders should add silence before and after. Expected values come from ARDOP_Win's own receiver (ProcessNewSamples, DISC, FEC mode); expected.decodeOK means the frame was accepted with the clean frame's status text and, for data frames, the right payload."
+}

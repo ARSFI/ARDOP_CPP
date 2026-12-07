@@ -7,6 +7,15 @@
 '   decode <file.wav>...                run WAVs (from any implementation)
 '                                       through ARDOP_Win's receiver and
 '                                       print one JSON result per file
+'   generate-noisy <outdir>             frames with upstream's pink noise
+'                                       around each decode threshold
+'                                       (Noisy.vb)
+'   trace <out.json> <file.wav>...      the receive path stage by stage
+'                                       (Trace.vb)
+'   rs-table <out.json>                 ReedSoloman8.RSDecode on corrupted
+'                                       codewords (RsTable.vb)
+'   encode-table <out.json>             ARDOP_Win's byte encoders on edge
+'                                       cases (EncodeTable.vb)
 '
 ' Frames are encoded exactly as ARDOPprotocol.GetNextFECFrame does for
 ' repeated FEC frames (EncodeFSKData / EncodePSK_QAM, then Mod4FSKData,
@@ -19,10 +28,10 @@ Imports System.Security.Cryptography
 Imports System.Text
 
 Module Program
-    Private Const SampleRate As Integer = 12000
-    Private Const UnconnectedSessionID As Byte = &HFF
+    Friend Const SampleRate As Integer = 12000
+    Friend Const UnconnectedSessionID As Byte = &HFF
 
-    Private Class FrameCase
+    Friend Class FrameCase
         Public Name As String
         Public FrameType As Byte
         Public Kind As String
@@ -33,7 +42,7 @@ Module Program
         Public Note As String = ""         ' appended to the sidecar notes
     End Class
 
-    Private Class DecodeResult
+    Friend Class DecodeResult
         Public FrameName As String = ""
         Public DecodeOK As Boolean
         Public StatusText As String = ""
@@ -48,6 +57,12 @@ Module Program
         If args.Length = 0 Then Return Usage()
         ' ARDOP_HARNESS_LOG=1 echoes upstream's debug and exception log to stderr.
         Logs.Echo = Environment.GetEnvironmentVariable("ARDOP_HARNESS_LOG") = "1"
+#If NET Then
+        ' Upstream's debug logging calls Chr() on bytes 128-255 (GetString of
+        ' encoded frames), which needs the ANSI code page: .NET Framework has
+        ' it built in, .NET (Core) throws without this provider.
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance)
+#End If
         Try
             Select Case args(0)
                 Case "generate"
@@ -65,13 +80,39 @@ Module Program
                         Console.WriteLine(Json.Serialize(New Dictionary(Of String, Object) From {
                             {"file", Path.GetFileName(args(i))},
                             {"decoded", result.Frames > 0},
+                            {"frames", result.Frames},
                             {"frameName", result.FrameName},
                             {"decodeOK", result.DecodeOK},
                             {"quality", result.Quality},
+                            {"lastRcvdFrameQuality", result.LastRcvdFrameQuality},
                             {"statusText", result.StatusText},
                             {"hostData", result.HostData}}))
                     Next
                     Return 0
+                Case "generate-noisy"
+                    If args.Length < 2 Then Return Usage()
+                    Return Noisy.GenerateNoisy(args(1), 240)
+                Case "trace"
+                    If args.Length < 3 Then Return Usage()
+                    Return Trace.Run(args(1), args.Skip(2), 240)
+                Case "rs-table"
+                    If args.Length < 2 Then Return Usage()
+                    Return RsTable.Write(args(1), UpstreamCommit(), RuntimeDescription())
+                Case "busy-table"
+                    If args.Length < 3 Then Return Usage()
+                    Return Busy.Write(args(1), args(2))
+                Case "fec-table"
+                    If args.Length < 2 Then Return Usage()
+                    Return Fec.Write(args(1))
+                Case "arq-script"
+                    If args.Length < 2 Then Return Usage()
+                    Return Arq.Write(args(1))
+                Case "host-script"
+                    If args.Length < 2 Then Return Usage()
+                    Return Host.HostScript(args(1))
+                Case "encode-table"
+                    If args.Length < 2 Then Return Usage()
+                    Return EncodeTable.Write(NewTnc(240), args(1), UpstreamCommit(), RuntimeDescription())
                 Case Else
                     Return Usage()
             End Select
@@ -84,6 +125,14 @@ Module Program
     Private Function Usage() As Integer
         Console.Error.WriteLine("usage: ardopwin-harness generate <outdir> [--leader-ms N]")
         Console.Error.WriteLine("       ardopwin-harness decode <file.wav>...")
+        Console.Error.WriteLine("       ardopwin-harness generate-noisy <outdir>")
+        Console.Error.WriteLine("       ardopwin-harness busy-table <vectordir> <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness encode-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness fec-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness arq-script <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness host-script <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness rs-table <out.json>")
+        Console.Error.WriteLine("       ardopwin-harness trace <out.json> <file.wav>...")
         Return 2
     End Function
 
@@ -116,9 +165,13 @@ Module Program
         stcConnection.bytSessionID = UnconnectedSessionID
     End Sub
 
-    Private Function NewTnc(leaderMs As Integer) As ARDOP_Win1.Main
+    Friend Function NewTnc(leaderMs As Integer) As ARDOP_Win1.Main
         ApplyDefaults(leaderMs)
         queTNCStatus.Clear()
+        ' The receive state is a global (Globals.State).  A fresh ARDOP_Win
+        ' process starts searching for a leader; without this reset each run
+        ' would start wherever the previous one stopped.
+        State = ReceiveState.SearchingForLeader
         Dim tnc As New ARDOP_Win1.Main()
         stcConnection.bytSessionID = UnconnectedSessionID
         Return tnc
@@ -139,7 +192,7 @@ Module Program
         Return bytes
     End Function
 
-    Private Function BuildCases(tnc As ARDOP_Win1.Main, leaderMs As Integer) As List(Of FrameCase)
+    Friend Function BuildCases(tnc As ARDOP_Win1.Main, leaderMs As Integer) As List(Of FrameCase)
         Dim cases As New List(Of FrameCase)
         Dim info As New FrameInfo()
         Dim name As String = ""
@@ -285,7 +338,7 @@ Module Program
     ' Feeds samples through ARDOPprotocol.ProcessNewSamples in 1024-sample
     ' capture blocks (as Main.vb's capture handler does), surrounded by
     ' silence, on a fresh TNC in DISC/FEC.
-    Private Function DecodeSamples(samples As Int32(), Optional leaderMs As Integer = 240) As DecodeResult
+    Friend Function DecodeSamples(samples As Int32(), Optional leaderMs As Integer = 240) As DecodeResult
         Dim tnc = NewTnc(leaderMs)
         Dim padded As New List(Of Int32)
         padded.AddRange(New Int32(SampleRate \ 2 - 1) {})
@@ -395,12 +448,12 @@ Module Program
         Return If(failures = 0, 0, 1)
     End Function
 
-    Private Function UpstreamCommit() As String
+    Friend Function UpstreamCommit() As String
         Dim p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "UPSTREAM_COMMIT")
         Return If(File.Exists(p), File.ReadAllText(p).Trim(), "unknown")
     End Function
 
-    Private Function RuntimeDescription() As String
+    Friend Function RuntimeDescription() As String
 #If NETFRAMEWORK Then
         Return ".NET Framework CLR " & Environment.Version.ToString() & " " & If(IntPtr.Size = 4, "x86", "x64") & " on " & Environment.OSVersion.ToString()
 #Else
@@ -410,7 +463,7 @@ Module Program
 #End If
     End Function
 
-    Private Function SamplesHash(samples As Int32()) As String
+    Friend Function SamplesHash(samples As Int32()) As String
         Dim bytes(samples.Length * 2 - 1) As Byte
         For i As Integer = 0 To samples.Length - 1
             Dim s As Short = CShort(Math.Max(-32768, Math.Min(32767, samples(i))))
@@ -422,7 +475,7 @@ Module Program
         End Using
     End Function
 
-    Private Function Hex(bytes As Byte()) As String
+    Friend Function Hex(bytes As Byte()) As String
         Dim sb As New StringBuilder(bytes.Length * 2)
         For Each b In bytes
             sb.Append(b.ToString("X2"))
@@ -432,7 +485,7 @@ Module Program
 
     ' ---- WAV --------------------------------------------------------------
 
-    Private Sub WriteWav(path As String, samples As Int32())
+    Friend Sub WriteWav(path As String, samples As Int32())
         Using fs As New FileStream(path, FileMode.Create), w As New BinaryWriter(fs)
             Dim dataBytes = samples.Length * 2
             w.Write(Encoding.ASCII.GetBytes("RIFF")) : w.Write(36 + dataBytes) : w.Write(Encoding.ASCII.GetBytes("WAVE"))
@@ -445,7 +498,7 @@ Module Program
         End Using
     End Sub
 
-    Private Function ReadWav(path As String) As Int32()
+    Friend Function ReadWav(path As String) As Int32()
         Dim b = File.ReadAllBytes(path)
         If b.Length < 12 OrElse Encoding.ASCII.GetString(b, 0, 4) <> "RIFF" Then Throw New InvalidDataException(path & ": not a WAV file")
         Dim offset = 12
