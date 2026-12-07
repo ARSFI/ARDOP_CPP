@@ -186,7 +186,9 @@ jobs:
               mkdir we && cp "$root/bin/ardop-tnc.exe" we/ARDOP_Win.exe
               pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Install "$(cygpath -w "$PWD/we")"
               cat we/ardop-cpp.target
-              ARDOP_GUI_SNAPSHOT="$PWD/launcher-${{ matrix.name }}.png:4" we/ARDOP_Win.exe TCPIP 8620 127.0.0.1 --audio null
+              # A Windows path: Git Bash would turn "/d/...png:4" into a
+              # path list ("D:\...png;4") on the way to a Windows program.
+              ARDOP_GUI_SNAPSHOT="$(cygpath -w "$PWD/launcher-${{ matrix.name }}.png"):4" we/ARDOP_Win.exe TCPIP 8620 127.0.0.1 --audio null
               ls -l launcher-*.png we/Logs/ARDOP_TNC_*.log "we/ARDOP_Win TNC.ini"
               cp we/Logs/ARDOP_TNC_*.log launcher-${{ matrix.name }}.log
               pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Restore "$(cygpath -w "$PWD/we")"
