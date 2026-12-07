@@ -104,7 +104,10 @@ struct Link {
         t += 40ms;
         auto fromA = playOut(a);
         auto fromB = playOut(b);
-        if (cut) std::ranges::fill(fromA, 0), std::ranges::fill(fromB, 0);
+        if (cut) {
+            std::ranges::fill(fromA, std::int16_t{0});
+            std::ranges::fill(fromB, std::int16_t{0});
+        }
         hear(b, fromA);
         hear(a, fromB);
         a.modem.poll();
