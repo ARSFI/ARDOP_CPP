@@ -1,0 +1,222 @@
+// ardop-tnc end to end: two TNC engines joined by loopback audio on a
+// virtual clock, each driven over real TCP by a scripted host: connect,
+// send data, disconnect.  Also the command line and the INI file.
+
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "ardop/audio/paced_port.hpp"
+#include "engine.hpp"
+#include "options.hpp"
+#include "support/tcp_client.hpp"
+
+using namespace ardop;
+using namespace std::chrono_literals;
+using ardop::test::TcpClient;
+
+namespace {
+
+struct ScriptedHost {
+    TcpClient cmd, data;
+    std::string replies;            // command port, CR -> '\n'
+    std::vector<std::uint8_t> got;  // data port, raw
+    void drain() {
+        for (const auto b : cmd.drain()) replies.push_back(b == '\r' ? '\n' : static_cast<char>(b));
+        const auto d = data.drain();
+        got.insert(got.end(), d.begin(), d.end());
+    }
+    [[nodiscard]] bool saw(std::string_view line) const {
+        return replies.find(std::string(line) + "\n") != std::string::npos;
+    }
+    void send(std::string_view command) { cmd.send(std::string(command) + "\r"); }
+    void sendData(std::string_view bytes) {
+        std::string framed;
+        framed.push_back(static_cast<char>((bytes.size() >> 8) & 0xFF));
+        framed.push_back(static_cast<char>(bytes.size() & 0xFF));
+        framed.append(bytes);
+        data.send(framed);
+    }
+    /// The ARQ data received, without the framing and tags.
+    [[nodiscard]] std::string arqData() const {
+        std::string out;
+        for (std::size_t i = 0; i + 2 <= got.size();) {
+            const std::size_t n = (std::size_t{got[i]} << 8) | got[i + 1];
+            if (i + 2 + n > got.size()) break;
+            const std::string block(got.begin() + static_cast<std::ptrdiff_t>(i + 2),
+                                    got.begin() + static_cast<std::ptrdiff_t>(i + 2 + n));
+            if (block.starts_with("ARQ")) out += block.substr(3);
+            i += 2 + n;
+        }
+        return out;
+    }
+};
+
+struct Bench {
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    audio::PacedAudioPort audioA{[this] { return t; }}, audioB{[this] { return t; }};
+    tnc::Engine a, b;
+    ScriptedHost hostA, hostB;
+
+    static tnc::EngineOptions options() {
+        tnc::EngineOptions o;
+        o.tcp = {"127.0.0.1", 0};
+        o.codecStartDelay = 0ms;
+        o.exitWhenHostLeaves = false;
+        return o;
+    }
+    Bench() : a(options(), audioA, [this] { return t; }), b(options(), audioB, [this] { return t; }) {
+        audio::PacedAudioPort::connect(audioA, audioB);
+        std::string error;
+        REQUIRE_MESSAGE(a.start(error), error);
+        REQUIRE_MESSAGE(b.start(error), error);
+        REQUIRE(hostA.cmd.connect(a.server().commandPort()));
+        REQUIRE(hostA.data.connect(a.server().dataPort()));
+        REQUIRE(hostB.cmd.connect(b.server().commandPort()));
+        REQUIRE(hostB.data.connect(b.server().dataPort()));
+        REQUIRE(runUntil([&] { return a.server().dataConnected() && b.server().dataConnected(); }, 1s));
+    }
+    void step() {
+        t += 10ms;
+        a.service(0ms);
+        b.service(0ms);
+        hostA.drain();
+        hostB.drain();
+    }
+    bool runUntil(const std::function<bool()>& done, std::chrono::milliseconds limit) {
+        const auto end = t + limit;
+        while (!done()) {
+            if (t > end) return false;
+            step();
+        }
+        return true;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("ardop-tnc: two TNCs on loopback audio, driven over TCP: connect, send, disconnect") {
+    Bench bench;
+    auto& hA = bench.hostA;
+    auto& hB = bench.hostB;
+    hA.send("MYCALL W1AW");
+    hA.send("PROTOCOLMODE ARQ");
+    hB.send("mycall k1abc");
+    hB.send("protocolmode arq");
+    REQUIRE(bench.runUntil([&] { return hA.saw("PROTOCOLMODE NOW ARQ") && hB.saw("PROTOCOLMODE NOW ARQ"); }, 1s));
+    CHECK(bench.a.codecRunning());
+
+    const std::string message = "Hello from W1AW over ARDOP, end to end through ardop-tnc. " + std::string(200, '*');
+    hA.sendData(message);
+    REQUIRE(bench.runUntil([&] { return hA.saw("BUFFER " + std::to_string(message.size())); }, 1s));
+
+    hA.send("ARQCALL K1ABC 5");
+    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 500") && hB.saw("CONNECTED W1AW 500"); }, 30s));
+    CHECK(hA.saw("PTT TRUE"));  // keying goes to the host (no radio control)
+    CHECK(hB.saw("NEWSTATE IRS"));
+
+    REQUIRE(bench.runUntil([&] { return hB.arqData() == message; }, 60s));
+    REQUIRE(bench.runUntil([&] { return hA.saw("BUFFER 0"); }, 30s));
+
+    hA.send("DISCONNECT");
+    REQUIRE(bench.runUntil([&] { return hA.saw("DISCONNECTED") && hB.saw("DISCONNECTED"); }, 60s));
+    REQUIRE(bench.runUntil([&] { return bench.a.modem().protocolState() == protocol::ProtocolState::disc; }, 10s));
+    CHECK(bench.b.modem().protocolState() == protocol::ProtocolState::disc);
+    CHECK(bench.t - (protocol::TimePoint{} + 24h) < 60s);  // about 26 s of air time
+}
+
+TEST_CASE("ardop-tnc: CLOSE ends the TNC; the codec starts on time or on CODEC TRUE") {
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    audio::PacedAudioPort port([&] { return t; });
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 2000ms;
+    tnc::Engine e(o, port, [&] { return t; });
+    std::string error;
+    REQUIRE(e.start(error));
+    TcpClient cmd;
+    REQUIRE(cmd.connect(e.server().commandPort()));
+    for (int i = 0; i < 100 && !e.server().commandConnected(); ++i) e.service(5ms);
+    t += 1900ms;
+    e.service(0ms);
+    CHECK_FALSE(e.codecRunning());
+    t += 200ms;
+    e.service(0ms);
+    CHECK(e.codecRunning());
+    CHECK(port.running());
+    cmd.send("CODEC FALSE\r");
+    for (int i = 0; i < 100 && e.codecRunning(); ++i) e.service(5ms);
+    CHECK_FALSE(port.running());
+    CHECK(e.modem().protocolState() == protocol::ProtocolState::offline);
+    cmd.send("CLOSE\r");
+    for (int i = 0; i < 100 && e.running(); ++i) e.service(5ms);
+    CHECK_FALSE(e.running());
+}
+
+TEST_CASE("ardop-tnc: the host leaving ends the TNC, as ARDOP_Win") {
+    audio::PacedAudioPort port;
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    tnc::Engine e(o, port);
+    std::string error;
+    REQUIRE(e.start(error));
+    TcpClient cmd;
+    REQUIRE(cmd.connect(e.server().commandPort()));
+    for (int i = 0; i < 200 && !e.server().commandConnected(); ++i) e.service(5ms);
+    REQUIRE(e.server().commandConnected());
+    cmd.close();
+    for (int i = 0; i < 200 && e.running(); ++i) e.service(5ms);
+    CHECK_FALSE(e.running());
+}
+
+TEST_CASE("ardop-tnc: command line as a host launches ARDOP_Win") {
+    std::string error;
+    auto c = tnc::parseCommandLine({"TCPIP", "8600", "127.0.0.2"}, error);
+    REQUIRE(c);
+    CHECK(c->engine.tcp.port == 8600);
+    CHECK(c->engine.tcp.address == "127.0.0.2");
+    CHECK(c->engine.codecStartDelay == 10000ms);  // tmrStartCODEC with a command line
+    CHECK(c->engine.exitWhenHostLeaves);
+
+    c = tnc::parseCommandLine({"--port", "9000", "--keep-listening"}, error);
+    REQUIRE(c);
+    CHECK(c->engine.tcp.port == 9000);
+    CHECK(c->engine.tcp.address == "127.0.0.1");
+    CHECK(c->engine.codecStartDelay == 2000ms);
+    CHECK_FALSE(c->engine.exitWhenHostLeaves);
+
+    CHECK_FALSE(tnc::parseCommandLine({"TCPIP", "x", "127.0.0.1"}, error));
+    CHECK_FALSE(tnc::parseCommandLine({"--bogus"}, error));
+    CHECK(error.find("--bogus") != std::string::npos);
+    CHECK_FALSE(tnc::parseCommandLine({"--port"}, error));
+}
+
+TEST_CASE("ardop-tnc: settings from ARDOP_Win's INI file") {
+    tnc::EngineOptions o;
+    tnc::applyIni("[ARDOP_Win TNC]\r\n"
+                  "Callsign=w1aw\r\n"
+                  "Protoco Mode=ARQ\r\n"
+                  "ARQBandwidth=2000MAX\r\n"
+                  "LeaderLength=240\r\n"
+                  "DriveLevel=75\r\n"
+                  "EnableCWID=False\r\n"
+                  "CommandTrace=True\r\n"
+                  "TCPIP Port=8520\r\n"
+                  "TCPIP Address=0.0.0.0\r\n"
+                  "[Other]\r\n"
+                  "Callsign=NOPE\r\n",
+                  o);
+    CHECK(o.settings.callsign == "W1AW");
+    CHECK(o.settings.protocolMode == protocol::ProtocolMode::arq);
+    CHECK(o.settings.arqBandwidth == "2000MAX");
+    CHECK(o.settings.leaderLength == 240);
+    CHECK(o.hostSettings.driveLevel == 75);
+    CHECK_FALSE(o.settings.cwid);
+    CHECK(o.hostSettings.commandTrace);
+    CHECK(o.tcp.port == 8520);
+    CHECK(o.tcp.address == "0.0.0.0");
+    CHECK(o.settings.fecMode == "4PSK.500.100");  // untouched default
+}

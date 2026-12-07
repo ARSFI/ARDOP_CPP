@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 namespace ardop::audio {
 
@@ -33,6 +34,17 @@ public:
 
     /// Samples queued for playback and not yet played.
     [[nodiscard]] virtual std::size_t playbackPending() const = 0;
+
+    /// Open the devices and start moving samples (Main.StartCodec).  False
+    /// with `error` set if they cannot be opened.
+    virtual bool start(std::string& /*error*/) { return true; }
+    /// Stop and close the devices (Main.StopCodec).
+    virtual void stop() {}
+    /// Drop what is queued for playback (AbortSoundStream).
+    virtual void discardPlayback() {}
+    /// CAPTUREDEVICES / PLAYBACKDEVICES: device names, comma separated.
+    [[nodiscard]] virtual std::string captureDevices() const { return {}; }
+    [[nodiscard]] virtual std::string playbackDevices() const { return {}; }
 };
 
 }  // namespace ardop::audio

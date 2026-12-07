@@ -1,8 +1,10 @@
-# ardop_audio - the only module that touches sound hardware.  Backends
-# (miniaudio, WAV file, loopback, null) arrive in M4; for now only the port
-# interface the modem is written against.
+# ardop_audio - the only module that touches sound hardware.  The port
+# interface the modem is written against, and the paced ports (null audio,
+# and an in-memory loopback pair for tests).  Device backends: M4 slice 4.
 
-add_library(ardop_audio INTERFACE)
+add_library(ardop_audio
+    paced_port.cpp)
 add_library(ardop::audio ALIAS ardop_audio)
-target_include_directories(ardop_audio INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_compile_features(ardop_audio INTERFACE cxx_std_23)
+target_include_directories(ardop_audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(ardop_audio PRIVATE ardop::options)
+target_compile_features(ardop_audio PUBLIC cxx_std_23)

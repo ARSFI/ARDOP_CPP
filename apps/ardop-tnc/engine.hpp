@@ -1,0 +1,113 @@
+// The headless TNC: the Modem, the host interface on TCP and an audio
+// port, run on one thread (ARDOP_Win's Main without its window).
+//
+// service() is one turn of the loop: the host sockets (waiting at most the
+// given time), the captured audio into the Modem, its playback out, and
+// MainPoll every 40 ms (Modem::poll).  Time comes from the clock given, so
+// tests can run two engines on a virtual clock.
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "ardop/audio/audio_port.hpp"
+#include "ardop/host/command_processor.hpp"
+#include "ardop/host/host_link.hpp"
+#include "ardop/host/tcp_server.hpp"
+#include "ardop/protocol/modem.hpp"
+
+namespace ardop::tnc {
+
+struct EngineOptions {
+    host::TcpHostServer::Options tcp;
+    protocol::Settings settings;
+    host::HostSettings hostSettings;
+    /// Upstream exits when the host closes its command connection.  Off:
+    /// keep listening for the next host (as ardopcf does).
+    bool exitWhenHostLeaves = true;
+    /// tmrStartCODEC: start the sound card this long after launch unless
+    /// the host has (2 s with no command line, 10 s when a host launched
+    /// the TNC with "TCPIP port address").  Negative: wait for CODEC TRUE.
+    std::chrono::milliseconds codecStartDelay{2000};
+};
+
+/// A line for the log: what, and the text.
+using LogSink = std::function<void(std::string_view)>;
+
+class Engine final : private host::TcpHostServer::Handler, private host::Environment {
+public:
+    using Clock = std::function<protocol::TimePoint()>;
+
+    Engine(EngineOptions options, audio::AudioPort& audio, Clock clock = {}, LogSink logSink = {});
+
+    /// EnableHostLink.  False with `error` set if the ports cannot be opened.
+    bool start(std::string& error);
+    /// One turn of the loop.
+    void service(std::chrono::milliseconds wait);
+    /// False once the TNC should exit (CLOSE, or the host left).
+    [[nodiscard]] bool running() const noexcept { return running_; }
+    /// Close the host link and the sound card (Main_FormClosing).
+    void shutdown();
+
+    [[nodiscard]] protocol::Modem& modem() noexcept { return modem_; }
+    [[nodiscard]] host::TcpHostServer& server() noexcept { return server_; }
+    [[nodiscard]] const host::HostSettings& hostSettings() const noexcept { return options_.hostSettings; }
+    [[nodiscard]] bool codecRunning() const noexcept { return codecRunning_; }
+
+private:
+    // The Modem's transmitter: frames go to the audio port as it takes
+    // them, scaled by the drive level.
+    class Playback final : public protocol::Transmitter {
+    public:
+        explicit Playback(Engine& engine) : engine_(engine) {}
+        bool play(std::span<const std::int16_t> samples) override;
+        void stop() override;
+        /// Feed the port; true once a frame has finished playing.
+        bool pump();
+
+    private:
+        Engine& engine_;
+        std::vector<std::int16_t> frame_;
+        std::size_t written_ = 0;
+        bool active_ = false;
+    };
+
+    // TcpHostServer::Handler
+    void commandLine(std::string_view line) override;
+    void dataBlock(std::span<const std::uint8_t> block) override;
+    void hostConnected() override;
+    void hostLost() override;
+    // host::Environment
+    [[nodiscard]] std::string captureDevices() const override { return audio_.captureDevices(); }
+    [[nodiscard]] std::string playbackDevices() const override { return audio_.playbackDevices(); }
+    [[nodiscard]] bool codecStarted() const override { return codecRunning_; }
+    bool startCodec(std::string& fault) override;
+    bool stopCodec(std::string& fault) override;
+    void close() override { running_ = false; }
+
+    void log(std::string_view text) const {
+        if (log_) log_(text);
+    }
+
+    EngineOptions options_;
+    audio::AudioPort& audio_;
+    Clock clock_;
+    LogSink log_;
+    host::TcpHostServer server_;
+    host::HostLink link_;
+    Playback playback_;
+    protocol::Modem modem_;
+    host::CommandProcessor processor_;
+    protocol::TimePoint started_{};
+    protocol::TimePoint nextPoll_{};
+    bool running_ = true;
+    bool codecRunning_ = false;
+    bool codecStartPending_ = false;
+    std::vector<std::int16_t> captureBuffer_;
+};
+
+}  // namespace ardop::tnc

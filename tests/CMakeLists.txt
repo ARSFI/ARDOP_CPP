@@ -35,3 +35,9 @@ if(_ardop_doctest_cmake)
 else()
     add_test(NAME ardop_tests COMMAND ardop_tests)
 endif()
+
+# ardop-tnc end to end (needs the app's engine library).
+if(TARGET ardop::tnc_engine)
+    target_sources(ardop_tests PRIVATE tnc_tests.cpp)
+    target_link_libraries(ardop_tests PRIVATE ardop::tnc_engine)
+endif()
