@@ -334,7 +334,6 @@ private:
     int pingRepeats_ = 0;          // intPINGRepeats
     bool pingRepeating_ = false;   // blnPINGrepeating
     int repeatCount_ = 0;          // intRepeatCount
-    TimePoint lastPingSent_;       // dttLastPINGSent
     std::uint8_t pendingSessionId_ = 0;  // bytPendingSessionID
     std::uint8_t lastArqSessionId_ = 0;  // bytLastARQSessionID
     // ProcessRcvdFECDataFrame

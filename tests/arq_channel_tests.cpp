@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -76,15 +77,23 @@ TEST_CASE("PING is answered with PingAck and reported to both hosts") {
     CHECK(l.b.sent.size() == static_cast<std::size_t>(l.b.sentCount("PingAck")));
 }
 
-TEST_CASE("PING with one try is not reported (PINGACK needs a repeat in the last 5 s)") {
+TEST_CASE("PING with one try is reported too (plan 05 item 10: every PingAck in DISC)") {
+    // Upstream's window (5 s after the last PING *repeat*) never opens for
+    // a single try at UTC; the port reports every PingAck, as ARDOP_Win
+    // does west of UTC.
     auto sb = stationSettings("K1ABC");
     sb.protocolMode = ProtocolMode::fec;
     Link l(stationSettings("W1AW"), sb);
     REQUIRE(l.a.modem.sendPing("W1AW", "K1ABC", 1));
-    REQUIRE(l.runUntil([&] { return l.b.host.saw("PINGREPLY"); }, 10s));
-    l.run(5s);
+    REQUIRE(l.runUntil([&] { return l.a.host.sawPrefix("PINGACK "); }, 10s));
     CHECK(l.b.sentCount("PingAck") == 1);
-    CHECK_FALSE(l.a.host.sawPrefix("PINGACK "));
+    const auto it =
+        std::ranges::find_if(l.a.host.commands, [](const std::string& c) { return c.starts_with("PINGACK "); });
+    int sn = -99, q = -1;
+    REQUIRE(std::sscanf(it->c_str(), "PINGACK %d %d", &sn, &q) == 2);
+    CHECK(sn > 20);  // a clean channel: PingAck's "> 20 dB"
+    CHECK(q >= 80);
+    CHECK(l.a.host.count(*it) == 1);
 }
 
 TEST_CASE("FEC broadcast reaches a monitoring station") {

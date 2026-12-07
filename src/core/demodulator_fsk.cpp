@@ -166,6 +166,56 @@ bool Demodulator::demod1Car4Fsk600(int ptr, int baud, int centerFreq, int numSym
     return true;
 }
 
+int refine600BaudTiming(std::span<const std::int32_t> samples, int pointer, int baud, int centreFrequency,
+                        int symbolCount) {
+    const int sps = 12000 / baud;
+    const int searchFreq = vb::cint(centreFrequency + 1.5 * baud);
+    const auto size = static_cast<int>(samples.size());
+    const auto tonePower = [&](int start, int tone) {
+        return power(goertzel(samples, start, sps, static_cast<double>(searchFreq - tone * baud) / baud));
+    };
+    const auto totalPower = [&](int symbol) {
+        double total = 0;
+        for (int tone = 0; tone < 4; ++tone) total += tonePower(pointer + symbol * sps, tone);
+        return total;
+    };
+    // The first symbols that carry energy, so a faded or missing opening
+    // block (a retransmission) does not blind the estimate.
+    const int available = std::max(0, (size - pointer) / sps);
+    double strongest = 0;
+    for (int symbol = 0; symbol < available; symbol += 16) strongest = std::max(strongest, totalPower(symbol));
+    int first = 0;
+    while (first + symbolCount <= available && totalPower(first) < 0.1 * strongest) ++first;
+    if (first + symbolCount > available) first = 0;
+
+    const auto score = [&](int offset, double& out) {
+        const int start = pointer + offset + first * sps;
+        if (start < 0 || size - start < sps * symbolCount) return false;
+        out = 0;
+        for (int symbol = 0; symbol < symbolCount; ++symbol) {
+            double maximum = 0, total = 0;
+            for (int tone = 0; tone < 4; ++tone) {
+                const double p = tonePower(start + symbol * sps, tone);
+                maximum = std::max(maximum, p);
+                total += p;
+            }
+            if (total > 0) out += maximum / total;
+        }
+        return true;
+    };
+    int bestOffset = 0;
+    double bestScore = 0;
+    if (!score(0, bestScore)) bestScore = 0;
+    for (int offset = -sps / 2; offset < sps - sps / 2; ++offset) {
+        double candidate = 0;
+        if (offset != 0 && score(offset, candidate) && candidate > bestScore) {
+            bestScore = candidate;
+            bestOffset = offset;
+        }
+    }
+    return bestOffset;
+}
+
 // ---- Data frames ----------------------------------------------------------
 
 // DemodDecode4FSKData: each carrier demodulated and RS corrected on its own;
@@ -218,7 +268,10 @@ bool Demodulator::decode4Fsk600Data(std::uint8_t frameType, std::vector<std::uin
     }
     std::vector<std::uint8_t> raw;
     std::vector<std::int32_t> mags;
-    if (!demod1Car4Fsk600(mfsReadPtr_, info->baud, 1500, numSymbols, raw, mags)) return false;
+    // Deviation (off by default): SwiftARDOP's timing refinement first.
+    const int start =
+        mfsReadPtr_ + (settings_.refine600BaudTiming ? refine600BaudTiming(filtered_, mfsReadPtr_, info->baud) : 0);
+    if (!demod1Car4Fsk600(start, info->baud, 1500, numSymbols, raw, mags)) return false;
     auto& m = mem600_;
     if (!split) {
         if ((m.pass & 0x80) == 0 && correctBlock(raw, dataLen, rsLen, frameType, m.blocks[0])) m.pass = 0x80;

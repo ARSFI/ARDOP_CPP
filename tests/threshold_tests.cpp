@@ -22,10 +22,11 @@ const std::vector<th::Case>& cases() {
     static const auto all = th::classicCases(modulator);
     return all;
 }
-const th::Case& find(const std::string& name) {
+// A pointer, not a reference: GCC 14's -Wdangling-reference flags a
+// reference returned from a call with a temporary argument.
+const th::Case* find(const std::string& name) {
     const auto it = std::ranges::find(cases(), name, &th::Case::name);
-    REQUIRE(it != cases().end());
-    return *it;
+    return it == cases().end() ? nullptr : &*it;
 }
 }  // namespace
 
@@ -53,13 +54,14 @@ TEST_CASE("Threshold regression: each kind of frame decodes at SwiftARDOP's thre
     for (const char* name : {"DataACK", "ConReq500M", "4FSK.200.50S.E", "4FSK.500.100.O", "4PSK.200.100.E",
                              "8PSK.500.100.E", "16QAM.1000.100.O", "4PSK.2000.100.E", "16QAM.2000.100.E"}) {
         CAPTURE(name);
-        const auto& c = find(name);
+        const th::Case* c = find(name);
+        REQUIRE(c != nullptr);
         const auto ref = th::swiftArdop(name);
         REQUIRE(ref);
         th::Sweep sweep;
         sweep.low = ref->high + 2;
         sweep.high = ref->high + 4;
-        const auto counts = th::measure(c, sweep, false);
+        const auto counts = th::measure(*c, sweep, false);
         for (const auto& [sn, n] : counts) {
             CAPTURE(sn);
             CHECK(n >= 4);

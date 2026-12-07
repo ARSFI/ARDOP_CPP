@@ -3,7 +3,7 @@
 //
 //   ardop-thresholds [--only NAME,NAME] [--tries N] [--offset HZ] [--ppm PPM]
 //                    [--fading good|moderate|poor|flutter] [--jobs N] [--full] [--counts]
-//                    [--phase-ramp-fix]
+//                    [--phase-ramp-fix] [--refine600]
 //
 // Prints one row per frame: threshold, SwiftARDOP's, and whether it is within
 // 2 dB.  Exits 1 when any frame with a reference is more than 2 dB worse
@@ -11,7 +11,8 @@
 // rows where SwiftARDOP's figure comes from a change of its own.  --full
 // runs every step instead of stopping below the first failing one; --counts
 // prints the decodes at each step.  --phase-ramp-fix turns on upstream's
-// 2026-10-10 CorrectPhaseForTuningOffset fix (ReceiveSettings, open decision 9).
+// 2026-10-10 CorrectPhaseForTuningOffset fix (ReceiveSettings, plan 05 item 9);
+// --refine600 SwiftARDOP's 600 baud timing refinement (item 11).
 
 #include <algorithm>
 #include <atomic>
@@ -37,8 +38,8 @@ int main(int argc, char** argv) {
     bool verbose = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (arg == "--phase-ramp-fix") {
-            sweep.receive.phaseRampFix = true;
+        if (arg == "--phase-ramp-fix" || arg == "--refine600") {
+            (arg == "--refine600" ? sweep.receive.refine600BaudTiming : sweep.receive.phaseRampFix) = true;
             continue;
         }
         if (arg == "--full" || arg == "--counts") {
@@ -90,9 +91,10 @@ int main(int argc, char** argv) {
 
     const bool tableConditions =
         sweep.channel.offsetHz == 0 && sweep.channel.clockPpm == 0 && !sweep.channel.fading;
-    std::printf("Pink noise (Channel.vb) 0-3 kHz; offset %+g Hz, clock %+g ppm, fading %s%s; %d tries per point\n",
+    std::printf("Pink noise (Channel.vb) 0-3 kHz; offset %+g Hz, clock %+g ppm, fading %s%s%s; %d tries per point\n",
                 sweep.channel.offsetHz, sweep.channel.clockPpm, sweep.channel.fading ? "on" : "none",
-                sweep.receive.phaseRampFix ? "; phase-ramp fix on" : "", sweep.tries);
+                sweep.receive.phaseRampFix ? "; phase-ramp fix on" : "",
+                sweep.receive.refine600BaudTiming ? "; 600 baud refinement on" : "", sweep.tries);
     std::printf("Threshold = lowest S:N with >= 4/5 decodes at it and every higher point.\n\n");
     std::printf("  %-18s %9s %11s\n", "frame", "ardop-cpp", "SwiftARDOP");
     int worse = 0;

@@ -135,10 +135,13 @@ unchanged. Add the C++ location to a row once it is ported.
 ## Deliberate deviations
 
 Receiver-internal choices that differ from ARDOP_Win.  None changes on-air
-bytes, frame selection, timing or host-visible behaviour.
+bytes, frame selection, timing or host-visible behaviour, except PINGACK
+(the first row), which the user decided.
 
 | Where | Deviation | Why |
 |---|---|---|
+| C++ `Modem::frameReceived` (PINGACK) | Every PingAck decoded in DISC is reported to the host as `PINGACK sn q`. | Upstream's 5 s window after the last PING repeat compares local `Now` with `Date.UtcNow`, so whether it opens depends on the time zone (always west of UTC, never east of it). Decided 2026-12-07 (plan 05 item 10): always report. `tests/arq_channel_tests.cpp` checks a single-try PING. |
+| C++ `ReceiveSettings::refine600BaudTiming` (default **off**) | SwiftARDOP's `refine600BaudTiming` (next row), ported as `core::refine600BaudTiming` and applied in `decode4Fsk600Data` when the setting is on. | Decided 2026-12-07 (plan 05 item 11): adopt behind a setting, off until checked. Checked the same day: on all 40 600 baud vector WAVs and captures it loses nothing ARDOP_Win decodes (same data) and adds three (`ardop_win_noisy` 600.E at +11 and +25 dB, and the ardopcf 600.E capture ARDOP_Win fails); in the threshold sweep all four 600 baud frames reach +8 dB, 10 of 10 tries at every step above, SwiftARDOP's figure. Default stays off until the user turns it on. |
 | `ARDOPLeaderSearch` (C++: `Demodulator`) | "20 s since the last good frame-type decode" is measured on the 12 kHz sample clock, not the wall clock. C++: on an injected `Demodulator::Clock`; the frame receiver drives it from the sample count. | Identical in real time; deterministic in tests. |
 | `ARDOPFrameTypeDecoder` (C++: `minimalDistanceFrameType`) | Non-matching-copy branches compare the two *minimum* distances. | 1.0.2.9 compared against the distance of the last candidate examined (`dblDistance1/2`), a bug upstream fixed on 2026-10-18 ("could prefer a weaker wrong type or reject a strong second copy"). |
 | `ARDOPFSKDemodulator.refine600BaudTiming` | Before a 600 baud frame is demodulated, the data pointer is refined over one symbol period using the tone separation of the first 48 data symbols that carry energy; ties keep the unrefined pointer. | ARDOP_Win's envelope correlator peak is broad (0.3 % across ±8 samples) and the 1500 Hz phase check is ambiguous every 4 samples, so leader framing lands up to ±8 samples off.  Harmless at 50/100 baud; at 600 baud (20-sample symbols) it put ardopcf's own captures at the RS limit and one in two long frames failed.  ardopcf addresses the same weakness with a sliding-DFT tracker and has disabled `Track1Car4FSK600bd`.  Upstream's tracker is kept after the refined start.  Measured in pink noise (2026-11-17): 4FSK.2000.600 decodes from +8 dB with the refinement, +14 dB (600) and +30 dB (600S) without it; ardopcf needs +20 to +26 dB. |
@@ -240,7 +243,7 @@ where they still differ, all on inputs a working TNC never produces.
 |---|---|---|
 | `SendData` | `If bytFrameToSend And &H1 = bytLastDataFrameSent And &H1` parses as `bytFrameToSend And (&H1 = x) And &H1` and is never true. | No toggle; odd/even comes from `GetNextFrameData`. |
 | `Gearshift_9` | The 1000/2000 Hz "cancel the shift if the rest fits in one or two frames" cases hang off the outer `If`, so they never cancel a shift up. | Shift-ups at 1000/2000 Hz are not suppressed near the end of a transfer. |
-| `SendPING` / `GetNextARQFrame` / `DecodeFrame` | `dttLastPINGSent` is only set when a ping is *repeated*, and PINGACK reaches the host only within 5 s of it. That test subtracts a `Date.UtcNow` from local `Now`, so the window really depends on the time zone: always open west of UTC, never east of it, 5 s only at UTC. | The port reports a PingAck received in DISC within 5 s of the last PING repeat (upstream at UTC), so `PING target 1` never reports PINGACK. Open decision 10 (plan 05) asks whether to report always instead, as ARDOP_Win does in the Americas. |
+| `SendPING` / `GetNextARQFrame` / `DecodeFrame` | `dttLastPINGSent` is only set when a ping is *repeated*, and PINGACK reaches the host only within 5 s of it. That test subtracts a `Date.UtcNow` from local `Now`, so the window really depends on the time zone: always open west of UTC, never east of it, 5 s only at UTC. | **Deviation (decided 2026-12-07, plan 05 item 10):** the port reports every PingAck received in DISC, as ARDOP_Win does west of UTC, where most Winlink Express users are. `dttLastPINGSent` is not kept. |
 | `IRS` repeated ConReq | `IRSNegotiateBW` sets the session bandwidth, then `InitializeConnection` clears it until the ConAck arrives. | None visible. |
 | `GetNextARQFrame` | `ISS And ARQState = IRSConAck` branch is unreachable. | Not ported. |
 | `SendData` | `Send10MinID` runs only from `SendData`, i.e. when the ISS moves on to a new frame; an ID due while a frame is being repeated waits. | Mirrored. |
@@ -320,7 +323,9 @@ SwiftARDOP's figure relies on its own timing refinement (its PORTING.md
 deviation `refine600BaudTiming`; +14 dB for 600 and +30 dB for 600S
 without it).  The port keeps ARDOP_Win's framing, which loses 1–3 tries
 in 10 at every S:N up to +30 dB (the non-monotonic receiver above), so a
-single failed step resets the threshold: open decision 11 in the plan.
+single failed step resets the threshold.  With the refinement on
+(`ReceiveSettings::refine600BaudTiming`, `--refine600`; plan 05 item 11)
+all four reach +8 dB, SwiftARDOP's figure, with no failed try above it.
 CI runs the edge of the criterion for nine representative frames
 (`tests/threshold_tests.cpp`); `.github/workflows/thresholds.yml` runs the
 whole sweep nightly.

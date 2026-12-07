@@ -35,6 +35,15 @@ struct GoertzelBin {
 /// scaled by 2 / n.  Zero if the range is not inside `samples`.
 [[nodiscard]] GoertzelBin goertzel(std::span<const std::int32_t> samples, int ptr, int n, double m) noexcept;
 
+/// SwiftARDOP's refine600BaudTiming (a deviation; ReceiveSettings): the
+/// offset in [-sps/2, sps/2) from `pointer` at which the first `symbolCount`
+/// 600 baud symbols that carry energy (a tenth of the strongest symbol seen
+/// in a coarse pass) show the cleanest tone separation, the sum over symbols
+/// of max tone power / total tone power.  0 wins ties.  ARDOP_Win frames the
+/// leader only to about +-8 samples, which 20-sample symbols cannot absorb.
+[[nodiscard]] int refine600BaudTiming(std::span<const std::int32_t> samples, int pointer, int baud = 600,
+                                      int centreFrequency = 1500, int symbolCount = 48);
+
 /// The Hamming window GoertzelRealImagHamming applies (0.54 - 0.46 cos).
 [[nodiscard]] std::vector<double> hammingWindow(int n);
 
@@ -78,6 +87,10 @@ struct ReceiveSettings {
     // Upstream's 2026-10-10 CorrectPhaseForTuningOffset fix.  Off (1.0.2.9)
     // until a noise sweep shows it helps: see docs/PORTING.md.
     bool phaseRampFix = false;
+    // SwiftARDOP's 600 baud symbol-timing refinement (refine600BaudTiming()).
+    // A deliberate receive-only deviation (plan 05 item 11): off until it is
+    // checked against the ardop_win 600 baud vectors and ardopcf captures.
+    bool refine600BaudTiming = false;
 };
 
 /// The protocol state MinimalDistanceFrameType consults.

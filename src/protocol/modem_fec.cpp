@@ -274,11 +274,13 @@ void Modem::frameReceived(int frameType, const core::DecodedFrame& frame) {
             receivedLabel(frameType, frame),
             frame.ok ? monitor::ReceivedFrame::Phase::decoded : monitor::ReceivedFrame::Phase::failed}});
     }
-    // DecodeFrame's PingAck case (decoded only in DISC): to the host within
-    // 5 s of the last PING repeat.  Upstream compares local Now with a UTC
-    // time, so the window depends on the time zone; this is its UTC
-    // behaviour (docs/PORTING.md).
-    if (frameType == 0x3D && frame.ok && now() - lastPingSent_ < std::chrono::seconds(5))
+    // DecodeFrame's PingAck case (decoded only in DISC): to the host.
+    // Deliberate deviation (plan 05 item 10, 2026-12-07): every PingAck is
+    // reported.  Upstream reports only within 5 s of the last PING repeat,
+    // but compares local Now with a UTC time, so in practice the window
+    // depends on the time zone (always open in the Americas, never east of
+    // UTC); docs/PORTING.md.
+    if (frameType == 0x3D && frame.ok)
         host_.command("PINGACK " + std::to_string(frame.snDb) + " " + std::to_string(frame.quality));
     const auto type = static_cast<std::uint8_t>(frameType);
     const bool data = core::isDataFrame(type);

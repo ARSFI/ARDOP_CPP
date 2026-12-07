@@ -52,12 +52,12 @@ struct Outcome {
 
 // As `ardopwin-harness decode`: 0.5 s of silence, the WAV, 1 s of silence,
 // in 1024-sample capture blocks, on a fresh receiver.
-Outcome decode(const fs::path& wav) {
+Outcome decode(const fs::path& wav, ReceiveSettings settings = {}) {
     const auto samples = ardop::test::readWav(wav);
     REQUIRE(samples.has_value());
     const Modulator modulator;
     const auto frozen = std::chrono::steady_clock::time_point{} + std::chrono::hours(24);
-    FrameReceiver receiver(Demodulator(modulator.leaderTemplate(), ReceiveSettings{}, [frozen] { return frozen; }));
+    FrameReceiver receiver(Demodulator(modulator.leaderTemplate(), settings, [frozen] { return frozen; }));
     Collect listener;
     std::vector<std::int16_t> padded(6000, 0);
     padded.insert(padded.end(), samples->samples.begin(), samples->samples.end());
@@ -173,6 +173,47 @@ TEST_CASE("FrameReceiver decodes the ardopcf captures as ARDOP_Win does") {
     }
     CHECK(files == 10);
     CHECK(decoded == 9);
+}
+
+TEST_CASE("refine600BaudTiming (plan 05 item 11) on every 600 baud vector and capture") {
+    // SwiftARDOP's timing refinement is a receive-only deviation, off by
+    // default.  With it on, every 600 baud WAV ARDOP_Win decodes must still
+    // decode to the same data; the ones it fails may now decode.
+    const fs::path vectors(ARDOP_VECTOR_DIR);
+    ReceiveSettings refined;
+    refined.refine600BaudTiming = true;
+    int files = 0, both = 0, gained = 0, lost = 0;
+    std::string gainedNames;
+    for (const char* dir : {"ardop_win", "ardop_win_noisy", "ardop_win_channel", "ardopcf"}) {
+        for (const auto& entry : fs::directory_iterator(vectors / dir)) {
+            const auto name = entry.path().filename().string();
+            if (entry.path().extension() != ".wav" || name.find("_600") == std::string::npos) continue;
+            CAPTURE(name);
+            ++files;
+            const auto upstream = decode(entry.path());
+            const auto withRefinement = decode(entry.path(), refined);
+            const bool upOk = !upstream.frames.empty() && upstream.frames.back().frame.ok;
+            const bool refOk = !withRefinement.frames.empty() && withRefinement.frames.back().frame.ok;
+            if (upOk && refOk) {
+                ++both;
+                CHECK(withRefinement.frames.back().frame.data == upstream.frames.back().frame.data);
+                CHECK(withRefinement.frames.back().frameType == upstream.frames.back().frameType);
+            } else if (refOk) {
+                ++gained;
+                gainedNames += std::string(dir) + "/" + name + " ";
+            } else if (upOk) {
+                ++lost;
+            }
+        }
+    }
+    MESSAGE(files << " 600 baud WAVs: " << both << " decode either way, " << gained << " only with the refinement ("
+                  << gainedNames << "), " << lost << " only without");
+    CHECK(files == 40);
+    CHECK(lost == 0);
+    // 2026-12-07: 22 either way; the refinement adds two of ARDOP_Win's
+    // isolated noisy failures (+11, +25 dB) and the ardopcf capture it fails.
+    CHECK(both == 22);
+    CHECK(gained == 3);
 }
 
 TEST_CASE("FrameReceiver listener hooks") {
