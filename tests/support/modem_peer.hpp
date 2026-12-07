@@ -29,6 +29,10 @@ struct ModemTestPeer {
         m.enbArqRpt_ = repeat;
     }
     bool sendTimeoutRunning() const { return m.sendTimeout_.enabled(); }
+    void setTimeoutTriggered(bool on) { m.timeoutTriggered_ = on; }
+    /// FrameReceiver::Listener::beforeDecode: false when the frame is
+    /// answered from its type alone.
+    bool beforeDecode(int frameType) { return m.beforeDecode(frameType); }
 
     // The ARQ engine, driven directly (as ardopwin-harness arq-script drives
     // ARDOP_Win): ProcessRcvdARQFrame, GetNextFrame, IRSNegotiateBW.

@@ -173,3 +173,37 @@ TEST_CASE("ARQ with frequency offset and sound card clock error") {
     REQUIRE(l.a.modem.disconnect());
     REQUIRE(l.runUntil([&] { return bothDisc(l); }, 60s));
 }
+
+// Review 2026-12-07 I1: in IRStoISS, ARDOP_Win answers a data frame with
+// BREAK, and an ACK by becoming the ISS, before decoding anything
+// (ProcessNewSamples).  When the port decoded the repeated frame first, its
+// carriers went into the memory ARQ; after the turnover the next frame of
+// the same type (the old ISS's new data, same parity) came back from that
+// memory: the purged data reached the host and the new data was lost.
+TEST_CASE("ARQ: a data frame heard in IRStoISS is answered without decoding it") {
+    Link l(stationSettings("W1AW", "500MAX"), stationSettings("K1ABC", "500MAX"));
+    const auto first = payload(20000, 5);
+    l.a.modem.outbound().add(first);
+    REQUIRE(l.a.modem.sendArqConnectRequest("W1AW", "K1ABC"));
+    const auto phaseFrame = [](const std::string& n) { return n.starts_with("4PSK.") || n.starts_with("8PSK.") || n.starts_with("16QAM."); };
+    REQUIRE(l.runUntil([&] { return l.b.host.arq.size() >= 600 && !l.a.sent.empty() && phaseFrame(l.a.sent.back()); }, 400s));
+    l.b.modem.outbound().add(payload(40, 6));
+    l.b.modem.breakCommand();  // the IRS's host BREAKs
+    REQUIRE(l.runUntil([&] { return l.b.modem.protocolState() == ProtocolState::irsToIss; }, 60s));
+    const auto delivered = l.b.host.arq.size();
+    // The ISS misses the BREAK and repeats its frame once more.
+    const auto dataPlays = [&] { return std::ranges::count_if(l.a.sent, isDataFrameName); };
+    const auto before = dataPlays();
+    l.ba.fades.push_back({l.t, l.t + 3600s});
+    REQUIRE(l.runUntil([&] { return dataPlays() > before && !l.a.radio.playing; }, 60s));
+    l.run(120ms);
+    l.ba.fades.clear();
+    REQUIRE(l.runUntil([&] { return l.a.modem.protocolState() == ProtocolState::irs; }, 60s));
+    REQUIRE(l.runUntil([&] { return l.a.host.arq.size() >= 40; }, 120s));
+    // New data at the old ISS: its first frame has the unACKed frame's type.
+    const auto fresh = payload(3000, 9);
+    l.a.modem.outbound().add(fresh);
+    REQUIRE(l.runUntil([&] { return l.b.host.arq.size() >= delivered + fresh.size(); }, 400s));
+    const std::vector<std::uint8_t> after(l.b.host.arq.begin() + static_cast<std::ptrdiff_t>(delivered), l.b.host.arq.end());
+    CHECK(after == fresh);
+}

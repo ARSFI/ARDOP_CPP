@@ -16,6 +16,7 @@
 
 #include "ardop/channel/channel.hpp"
 #include "ardop/core/frame_encoder.hpp"
+#include "ardop/core/frame_info.hpp"
 #include "ardop/protocol/modem.hpp"
 #include "ardop/protocol/outbound_queue.hpp"
 #include "ardop/protocol/poll_timer.hpp"
@@ -330,6 +331,39 @@ TEST_CASE("Modem repeats in IRStoISS at VB Rnd intervals") {
     CHECK(rig.radio.played.size() == 1);
     rig.run(40ms);
     CHECK(rig.radio.played.size() == 2);
+}
+
+// Review 2026-12-07 I1/P1: in IRStoISS a data frame is answered with BREAK
+// and an ACK makes the station the ISS from the frame type alone, before
+// any decode, whatever the protocol mode and even after the ARQ timeout has
+// triggered (ProcessNewSamples tests neither).
+TEST_CASE("Modem in IRStoISS answers data and ACK frames without decoding them") {
+    Settings s;
+    s.protocolMode = ProtocolMode::arq;
+    Rig rig(s);
+    auto& m = rig.modem;
+    ModemTestPeer peer{m};
+    int dataType = -1;
+    for (int t = 0; t < 256 && dataType < 0; ++t)
+        if (ardop::core::isDataFrame(static_cast<std::uint8_t>(t))) dataType = t;
+    REQUIRE(dataType >= 0);
+    m.setProtocolState(ProtocolState::irsToIss);
+    peer.setArq(ArqSubState::irsData, false);
+    peer.setTimeoutTriggered(true);
+
+    CHECK_FALSE(peer.beforeDecode(dataType));  // not decoded: BREAK
+    CHECK(m.protocolState() == ProtocolState::irsToIss);
+    CHECK(peer.arqRepeat());
+    CHECK(m.framePending());  // the BREAK, after the ARQ reply delay
+    rig.run(1000ms);
+    REQUIRE(rig.radio.played.size() == 1);
+    rig.finishPlayback();
+
+    CHECK(peer.beforeDecode(0x30));  // an ID frame is still decoded
+    m.outbound().add(std::vector<std::uint8_t>(100, 0x55));
+    CHECK_FALSE(peer.beforeDecode(0xE5));  // an ACK: the ISS now, sending
+    CHECK(m.protocolState() == ProtocolState::iss);
+    CHECK(m.arqState() == ArqSubState::issData);
 }
 
 TEST_CASE("Modem ARQ timeouts and the final ID") {

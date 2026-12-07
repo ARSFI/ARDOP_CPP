@@ -234,6 +234,9 @@ private:
     std::string idFrameName(std::string_view call) const;
     // ARQ (modem_arq.cpp)
     void processRcvdArqFrame(int frameType, const core::DecodedFrame& frame);
+    /// IRStoISS: a data frame answered with BREAK, an ACK making this
+    /// station the ISS.  False for any other frame.
+    bool irsToIssFrame(int frameType);
     void sendData(bool restoreQueue);
     void sendDataFrame();  // the rest of SendData, after any 10 minute ID
     bool send10MinId();
