@@ -14,8 +14,8 @@
 // (to the host as "PTT TRUE", or the radio), and the audio side calls
 // playbackFinished() when the buffer has drained.
 //
-// FEC (modem_fec.cpp) and ARQ are in their own files; see docs/PORTING.md
-// for what is ported so far.
+// FEC (modem_fec.cpp) and the ARQ engine (modem_arq.cpp) are in their own
+// files; docs/PORTING.md says what is ported and where it differs.
 #pragma once
 
 #include <cstdint>
@@ -127,6 +127,26 @@ public:
     /// SendPING (PING target n): a Ping frame repeated up to n times.
     bool sendPing(std::string_view myCall, std::string_view targetCall, int repeats);
 
+    // --- ARQ (modem_arq.cpp) ---
+
+    /// SendARQConnectRequest (ARQCALL target n, with arqConReqRepeats = n):
+    /// ISS, sending ConReq until the target answers or the repeats run out.
+    bool sendArqConnectRequest(std::string_view myCall, std::string_view targetCall);
+    /// Break (host BREAK): in IRS, BREAK at the next opportunity.
+    void breakCommand();
+    /// Host DISCONNECT: true ("DISCONNECT NOW TRUE") in IDLE, IRS, ISS or
+    /// IRStoISS, where the DISC goes out at the next opportunity; false
+    /// ("DISCONNECT IGNORED") otherwise.
+    bool disconnect();
+    /// bytCurrentFrameType: the data mode of the session (even type).
+    [[nodiscard]] std::uint8_t currentFrameType() const noexcept { return currentFrameType_; }
+    /// intAvgQuality: the exponential average of ACK/NAK qualities.
+    [[nodiscard]] int averageQuality() const noexcept { return avgQuality_; }
+    /// stcTuningStats: link turnovers and gear shifts.
+    [[nodiscard]] int linkTurnovers() const noexcept { return linkTurnovers_; }
+    [[nodiscard]] int shiftUps() const noexcept { return shiftUps_; }
+    [[nodiscard]] int shiftDowns() const noexcept { return shiftDowns_; }
+
     // --- Transmit (Main.vb) ---
 
     /// SendFrame: make `samples` the frame to play `delayMs` from now and mark
@@ -171,7 +191,9 @@ private:
     bool discardInput() override { return state_ == ProtocolState::fecSend; }
     core::FrameTypeContext frameTypeContext() override;
     core::DecodeContext decodeContext() override;
+    void leaderDetected(double offsetHz, int snDb) override;
     void frameTypeDetected(int frameType) override;
+    bool beforeDecode(int frameType) override;
     void frameReceived(int frameType, const core::DecodedFrame& frame) override;
 
     // FEC (modem_fec.cpp)
@@ -182,14 +204,34 @@ private:
     /// AddTagToDataAndSendToHost.
     void addTagToDataAndSendToHost(std::span<const std::uint8_t> data, std::string_view tag);
     [[nodiscard]] bool isCallToMe(std::string_view target) const;
+    /// IsCallToMe: also sets `replySessionId` when it is.
+    bool isCallToMe(std::string_view caller, std::string_view target, std::uint8_t& replySessionId) const;
     /// The encoder and modulator ARDOPprotocol uses for a data frame;
     /// std::nullopt where upstream would throw (`fsk600` false: Mod4FSKData
     /// on a 600 baud frame, as GetNextFECFrame's first frame after an ID).
+    /// `leaderMs` 0 is MCB.LeaderLength.
     std::optional<core::Samples> modulateDataFrame(std::uint8_t frameType, std::span<const std::uint8_t> data,
-                                                   bool fsk600 = true) const;
+                                                   bool fsk600 = true, int leaderMs = 0) const;
     std::string idFrameName(std::string_view call) const;
-    // ARQ (ported with the ARQ engine)
+    // ARQ (modem_arq.cpp)
     void processRcvdArqFrame(int frameType, const core::DecodedFrame& frame);
+    void sendData(bool restoreQueue);
+    void sendDataFrame();  // the rest of SendData, after any 10 minute ID
+    bool send10MinId();
+    [[nodiscard]] int irsNegotiateBw(int conReqType);
+    void calculateOptimumLeader(int reportedReceivedLeaderMs, int leaderSentMs);
+    /// GetNextFrameData: the next data frame's type and bytes; with
+    /// `initialize`, the session's mode list (and clears the pending frame).
+    OutboundQueue::Bytes getNextFrameData(int& upDn, std::uint8_t& frameTypeToSend, bool& psk, bool initialize);
+    void initializeFrameData();
+    void computeQualityAvg(int reportedQuality);
+    void gearshift9();
+    bool checkForDisconnect();
+    bool cancelPendingArqConnection();
+    void sendControl(std::uint8_t frameType, std::uint8_t sessionId, int leaderMs, int delayMs);
+    void sendAck(int quality, int leaderMs, int delayMs);
+    void sendEndId(int leaderMs);
+    void endSessionOnDisc();
     /// Runs `fn` now if nothing is playing, else once poll() has handled the
     /// end of playback: upstream's callers block in SendFrame or StartFEC
     /// until then.
@@ -270,6 +312,24 @@ private:
     // ProcessRcvdFECDataFrame
     std::optional<std::vector<std::uint8_t>> lastFecDataToHost_;  // bytLastFECDataPassedToHost (Nothing at first)
     std::string lastConReqToHost_;  // ProcessUnconnectedConReqFrame's Static
+    // ARQ
+    std::span<const std::uint8_t> frameTypesForBw_;    // bytFrameTypesForBW
+    std::span<const std::uint8_t> shiftUpThresholds_;  // bytShiftUpThresholds
+    int frameTypePtr_ = 0;                  // intFrameTypePtr
+    std::uint8_t currentFrameType_ = 0;     // bytCurrentFrameType
+    int shiftUpDn_ = 0;                     // intShiftUpDn
+    int avgQuality_ = 0;                    // intAvgQuality
+    int nakCtr_ = 0, ackCtr_ = 0;           // intNAKctr, intACKctr
+    bool lastFrameSentData_ = false;        // blnLastFrameSentData
+    std::uint8_t lastArqDataFrameAcked_ = 0;  // bytLastARQDataFrameACKed
+    int lastArqDataFrameToHost_ = -1;       // intLastARQDataFrameToHost
+    bool breakCmd_ = false;                 // blnBREAKCmd
+    int lastAckedDataFrameType_ = 0;        // Main.bytLastACKedDataFrameType
+    int arqRtMeasuredMs_ = 0;               // intARQRTmeasuredMs
+    TimePoint lastLeaderDetect_;            // dttLastLeaderDetect
+    OutboundQueue::Bytes qDataInProcess_;   // SendData's Static bytQDataInProcess
+    std::string conReqCaller_, conReqTarget_;  // ProcessRcvdARQFrame's Static strCallsigns
+    int linkTurnovers_ = 0, shiftUps_ = 0, shiftDowns_ = 0;  // stcTuningStats
     TimePoint timeoutTrip_;        // dttTimeoutTrip
     TimePoint lastFecIdSent_;      // dttLastFECIDSent
     TimePoint startRtMeasure_;     // dttStartRTMeasure

@@ -5,6 +5,7 @@ add_executable(ardop_tests
     modulator_tests.cpp
     protocol_tests.cpp
     fec_tests.cpp
+    arq_tests.cpp
     receive_trace_tests.cpp
     frame_receiver_tests.cpp
     busy_detector_tests.cpp

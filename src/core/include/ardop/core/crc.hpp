@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace ardop::core {
 
@@ -25,5 +26,15 @@ void genCrc16FrameType(std::span<std::uint8_t> data, std::size_t start, std::siz
 /// CheckCRC16FrameType(Data, frameType): true if the last two bytes are the
 /// CRC of the rest.  Precondition: data.size() >= 2.
 [[nodiscard]] bool checkCrc16FrameType(std::span<const std::uint8_t> data, std::uint8_t frameType = 0) noexcept;
+
+/// GenCRC8: the 8-bit register (polynomial 0xC6, initialised to 0xFF)
+/// after shifting in `bytes`, MSB first, with no augmentation.
+[[nodiscard]] std::uint8_t crc8Register(std::span<const std::uint8_t> bytes) noexcept;
+
+/// Globals.GenerateSessionID: GenCRC8 of the two callsigns, upper-cased,
+/// trimmed and concatenated (caller first); 0xFF (reserved for FEC) maps
+/// to 0.
+[[nodiscard]] std::uint8_t generateSessionId(std::string_view callingCallsign,
+                                             std::string_view targetCallsign);
 
 }  // namespace ardop::core

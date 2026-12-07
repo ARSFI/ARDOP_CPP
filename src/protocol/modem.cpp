@@ -46,6 +46,14 @@ Modem::Modem(Settings settings, HostSink& host, Transmitter& transmitter, Clock 
 
 void Modem::setProtocolState(ProtocolState state) {
     if (state_ == state) return;
+    // Adopted fix (2026-10-30/31): an ARQ session always ends with an empty
+    // outbound queue, whatever path reaches DISC or OFFLINE (LISTEN, a
+    // codec restart), so old data cannot go out on the next connection.
+    if ((state == ProtocolState::disc || state == ProtocolState::offline) &&
+        (state_ == ProtocolState::iss || state_ == ProtocolState::irs || state_ == ProtocolState::irsToIss ||
+         state_ == ProtocolState::idle) &&
+        (queue_.queued() > 0 || !queue_.beingSent().empty()))
+        queue_.clear();
     state_ = state;
     switch (state_) {
         case ProtocolState::disc:
@@ -291,11 +299,6 @@ bool Modem::getNextFrame() {
     return getNextArqFrame();
 }
 
-// The ARQ engine is ported in its own slice; until then only blnEnbARQRpt
-// decides.
-bool Modem::getNextArqFrame() { return enbArqRpt_; }
-void Modem::processRcvdArqFrame(int /*frameType*/, const core::DecodedFrame& /*frame*/) {}
-
 // ---------------------------------------------------------------- timers
 
 bool Modem::pollArqTimeout() {
@@ -325,6 +328,12 @@ void Modem::sendTimeoutElapsed() {
     sendTimeout_.stop();
     const auto start = now();
     continuations_.when([this] { return !lastPtt_; }, start + 10s, [this] {
+        // Adopted fix (2026-10-13): a reply can arrive while waiting for PTT
+        // to drop; act only if the session has still timed out.
+        if (std::chrono::duration<double>(now() - timeoutTrip_).count() <= settings_.arqTimeout) {
+            timeoutTriggered_ = false;
+            return;
+        }
         if (core::isValidCallsignSyntax(connection_.localCallsign)) {
             sendFrame(modulate4Fsk(core::encodeIdFrame(connection_.localCallsign, settings_.gridSquare),
                                    connection_.calcLeader),

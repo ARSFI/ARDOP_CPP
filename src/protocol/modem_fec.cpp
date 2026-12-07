@@ -4,44 +4,30 @@
 // ProcessNewSamples' dispatch, and Main.SendID (ARDOP_Win 1.0.2.9).
 
 #include <algorithm>
-#include <cctype>
 
 #include "ardop/core/callsign.hpp"
 #include "ardop/core/frame_info.hpp"
 #include "ardop/protocol/modem.hpp"
+#include "text.hpp"
 
 namespace ardop::protocol {
 
 using namespace std::chrono_literals;
 
-namespace {
-
-std::string upper(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    return out;
-}
-
-std::string trim(std::string_view s) {
-    const auto b = s.find_first_not_of(' ');
-    if (b == std::string_view::npos) return {};
-    return std::string(s.substr(b, s.find_last_not_of(' ') - b + 1));
-}
-
-std::vector<std::uint8_t> bytes(std::string_view s) { return {s.begin(), s.end()}; }
-
-}  // namespace
+using text::bytes;
+using text::trim;
+using text::upper;
 
 // ---------------------------------------------------------------- helpers
 
 std::optional<core::Samples> Modem::modulateDataFrame(std::uint8_t frameType, std::span<const std::uint8_t> data,
-                                                      bool fsk600) const {
+                                                      bool fsk600, int leaderMs) const {
     const auto info = core::frameParameters(frameType);
     if (!info) return std::nullopt;
     if (!fsk600 && info->modulation == core::Modulation::FSK4 && info->baud == 600) return std::nullopt;
     const auto encoded = core::encodeDataFrame(frameType, data, connection_.sessionId);
     if (!encoded) return std::nullopt;
-    return modulator_.modulate(*encoded, {settings_.leaderLength, settings_.trailerLength});
+    return modulator_.modulate(*encoded, {leaderMs == 0 ? settings_.leaderLength : leaderMs, settings_.trailerLength});
 }
 
 std::string Modem::idFrameName(std::string_view call) const {
@@ -174,7 +160,10 @@ bool Modem::getNextFecFrame() {
 
 void Modem::abort() {
     abort_ = true;
-    if (state_ == ProtocolState::idle || state_ == ProtocolState::irs || state_ == ProtocolState::irsToIss)
+    // Adopted fix (2026-11-02): an ISS frame that has not started playing is
+    // retired at once too; 1.0.2.9 sent it first.
+    if (state_ == ProtocolState::idle || state_ == ProtocolState::irs || state_ == ProtocolState::irsToIss ||
+        (state_ == ProtocolState::iss && !soundIsPlaying()))
         getNextArqFrame();
 }
 
@@ -225,6 +214,7 @@ core::FrameTypeContext Modem::frameTypeContext() {
     c.sessionId = connection_.sessionId;
     c.pendingSessionId = pendingSessionId_;
     c.lastArqSessionId = lastArqSessionId_;
+    c.awaitingConAck = state_ == ProtocolState::irs && arqState_ == ArqSubState::irsConAck;  // adopted fix
     return c;
 }
 
