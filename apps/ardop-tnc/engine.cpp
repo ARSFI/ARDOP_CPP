@@ -142,11 +142,17 @@ void Engine::service(std::chrono::milliseconds wait) {
         }
         if (playback_.pump()) modem_.playbackFinished();
         // The device stopped by itself (HandlePendingPlaybackDeviceFailure),
-        // or MainPoll's "> 10 seconds with no sound card samples".
+        // or MainPoll's "> 10 seconds with no sound card samples".  Also
+        // (not upstream; review 2026-12-07 I2) a frame still playing 2 s
+        // past its length: a playback device that stopped taking samples
+        // without saying so would otherwise keep PTT on, and the modem
+        // deaf, for good.  Stopping the codec unkeys first.
         const bool silent = now - lastCapture_ > options_.noSamplesRestart;
-        if (audio_.failed() || silent) {
-            log(silent ? "No sound card samples for 10 s: restarting the codec"
-                       : "The sound device stopped: restarting the codec");
+        const bool stalled = playback_.overdue(now);
+        if (audio_.failed() || silent || stalled) {
+            log(silent    ? "No sound card samples for 10 s: restarting the codec"
+                : stalled ? "Playback did not finish 2 s after the frame's length: releasing PTT, restarting the codec"
+                          : "The sound device stopped: restarting the codec");
             std::string fault;
             stopCodec(fault);
             codecStartAt_ = now + (silent ? 1s : 2s);
@@ -268,6 +274,11 @@ bool Engine::Playback::play(std::span<const std::int16_t> samples) {
             engine_.log("--write-wav: " + error);
     }
     active_ = true;
+    // 12 kHz: the frame's own length, then kOverrun for device latency.
+    deadline_ = engine_.clock_() +
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::duration<double, std::milli>(1000.0 * static_cast<double>(frame_.size()) / 12000.0)) +
+                kOverrun;
     return engine_.codecRunning_;
 }
 

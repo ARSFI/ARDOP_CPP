@@ -357,6 +357,8 @@ namespace {
 // An audio port that can fail or go quiet on demand.
 struct FlakyPort final : audio::AudioPort {
     bool running = false, broken = false, quiet = false;
+    bool stuck = false;  // playback takes samples and never plays them
+    std::size_t held = 0;
     int starts = 0;
     std::string capture, playback;
     std::size_t readCapture(std::span<std::int16_t> out) override {
@@ -365,15 +367,22 @@ struct FlakyPort final : audio::AudioPort {
         std::fill_n(out.begin(), n, std::int16_t{0});
         return n;
     }
-    std::size_t writePlayback(std::span<const std::int16_t> s) override { return s.size(); }
-    std::size_t playbackPending() const override { return 0; }
+    std::size_t writePlayback(std::span<const std::int16_t> s) override {
+        if (stuck) held += s.size();
+        return s.size();
+    }
+    std::size_t playbackPending() const override { return held; }
+    void discardPlayback() override { held = 0; }
     bool start(std::string&) override {
         ++starts;
         running = true;
         broken = false;
         return true;
     }
-    void stop() override { running = false; }
+    void stop() override {
+        running = false;
+        held = 0;
+    }
     void selectDevices(std::string_view c, std::string_view p) override {
         capture = c;
         playback = p;
@@ -418,6 +427,60 @@ TEST_CASE("ardop-tnc: a sound device that stops, or goes quiet for 10 s, is rest
     run(1500ms);
     CHECK(port.starts == 3);
     CHECK(e.codecRunning());
+}
+
+// Review 2026-12-07 I2 (not upstream: ARDOP_Win polls DirectSound and
+// waits at most 10 s in SendFrame): a playback device that stops taking
+// samples without reporting it, while capture goes on, must not keep the
+// radio keyed.  2 s past the frame's length the codec is restarted, which
+// sends PTT FALSE first.
+TEST_CASE("ardop-tnc: a frame that never finishes playing releases PTT and restarts the codec") {
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    FlakyPort port;
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.exitWhenHostLeaves = false;
+    tnc::Engine e(o, port, [&] { return t; });
+    std::string error;
+    REQUIRE(e.start(error));
+    ScriptedHost host;
+    REQUIRE(host.cmd.connect(e.server().commandPort()));
+    REQUIRE(host.data.connect(e.server().dataPort()));
+    const auto run = [&](const std::function<bool()>& done, std::chrono::milliseconds limit) {
+        for (const auto end = t + limit; t < end; t += 10ms) {
+            e.service(0ms);
+            host.drain();
+            if (done()) return true;
+        }
+        return false;
+    };
+    REQUIRE(run([&] { return e.server().dataConnected() && e.codecRunning(); }, 2s));
+    REQUIRE(port.starts == 1);
+
+    port.stuck = true;
+    host.send("MYCALL W1AW");
+    host.send("CWID FALSE");  // the ID frame alone
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT TRUE"); }, 2s));
+    const auto keyed = t;
+    REQUIRE(run([&] { return host.saw("PTT FALSE"); }, 10s));
+    // The ID frame is about 1.5 s: released within its length plus 2 s.
+    CHECK(t - keyed < 4s);
+    CHECK(t - keyed > 2s);
+    CHECK_FALSE(e.codecRunning());
+    CHECK_FALSE(e.modem().pttKeyed());
+    port.stuck = false;
+    REQUIRE(run([&] { return e.codecRunning(); }, 3s));
+    CHECK(port.starts == 2);
+    CHECK(e.modem().protocolState() == protocol::ProtocolState::disc);
+    // A frame that plays normally is not cut short.
+    host.replies.clear();
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT FALSE"); }, 5s));
+    CHECK(e.codecRunning());
+    CHECK(port.starts == 2);
+    e.shutdown();
 }
 
 TEST_CASE("ardop-tnc: --write-wav records what the TNC hears and each frame it sends") {

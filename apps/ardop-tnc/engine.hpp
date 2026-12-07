@@ -110,12 +110,18 @@ private:
         void keyRadio(bool keyed) override;
         /// Feed the port; true once a frame has finished playing.
         bool pump();
+        /// A frame still playing past its length plus kOverrun: the device
+        /// has stopped taking samples without saying so.
+        [[nodiscard]] bool overdue(protocol::TimePoint now) const noexcept { return active_ && now > deadline_; }
+        /// The margin over a frame's length before it counts as stalled.
+        static constexpr std::chrono::milliseconds kOverrun{2000};
 
     private:
         Engine& engine_;
         std::vector<std::int16_t> frame_;
         std::size_t written_ = 0;
         bool active_ = false;
+        protocol::TimePoint deadline_{};
     };
 
     // TcpHostServer::Handler
