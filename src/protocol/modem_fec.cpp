@@ -170,6 +170,16 @@ void Modem::abort() {
         getNextArqFrame();
 }
 
+void Modem::abortNow() {
+    // getNextArqFrame's ABORT branch, without waiting for the next frame.
+    abort_ = false;
+    framePending_ = false;
+    enbArqRpt_ = false;
+    discRepeating_ = false;
+    queue_.clear();
+    setProtocolState(ProtocolState::disc);
+}
+
 // ---------------------------------------------------------------- ID and PING
 
 void Modem::sendId(bool withCwId) {

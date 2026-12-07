@@ -10,17 +10,25 @@
 // control port is opened as upstream opens it, so a port shared by CAT and
 // PTT keeps upstream's line handling, but no CAT is sent on it.
 //
-// Single-threaded: the engine calls poll() from its loop, where upstream's
-// watchdog runs on a timer thread and sleeps the 1 s between the two
-// unkeys.
+// The engine calls everything, poll() included, from its loop, where
+// upstream's watchdog runs on a timer thread and sleeps the 1 s between
+// the two unkeys.  So that a stuck engine thread (a device teardown, a
+// blocked log sink) cannot hold the radio keyed, a backstop thread on the
+// real clock also drops the lines kBackstop after the last key if the
+// engine has not: it only unkeys, and what it would log waits for the next
+// poll() (review 2026-12-07 P3).
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <vector>
 
 #include "ardop/rig/serial_port.hpp"
 
@@ -45,8 +53,11 @@ public:
     /// tmrPTTWatchdog.Interval, and the wait before the second unkey.
     static constexpr std::chrono::milliseconds kWatchdog{8000};
     static constexpr std::chrono::milliseconds kSecondUnkey{1000};
+    /// The backstop: after the last key, on the real clock, when poll()
+    /// has not run the watchdog.
+    static constexpr std::chrono::milliseconds kBackstop{kWatchdog + std::chrono::milliseconds(500)};
 
-    explicit RadioPtt(SerialOpener opener = {}, Log log = {});
+    explicit RadioPtt(SerialOpener opener = {}, Log log = {}, std::chrono::milliseconds backstop = kBackstop);
     ~RadioPtt();
     RadioPtt(const RadioPtt&) = delete;
     RadioPtt& operator=(const RadioPtt&) = delete;
@@ -61,12 +72,24 @@ public:
     /// CloseRadio: PTT(False), then close the ports.
     void close();
 
-    [[nodiscard]] bool keyed() const noexcept { return keyed_; }
-    [[nodiscard]] bool controlPortOpen() const noexcept { return control_ != nullptr; }
-    [[nodiscard]] bool pttPortOpen() const noexcept { return pttSerial_ != nullptr; }
+    [[nodiscard]] bool keyed() const {
+        const std::lock_guard lock(mutex_);
+        return keyed_;
+    }
+    [[nodiscard]] bool controlPortOpen() const {
+        const std::lock_guard lock(mutex_);
+        return control_ != nullptr;
+    }
+    [[nodiscard]] bool pttPortOpen() const {
+        const std::lock_guard lock(mutex_);
+        return pttSerial_ != nullptr;
+    }
 
 private:
-    void setLines(bool keyed);
+    // With mutex_ held.  setLines returns what to log ("" if nothing).
+    [[nodiscard]] std::string setLines(bool keyed);
+    void pttLocked(bool keyed, TimePoint now);
+    void backstopLoop();
     void log(std::string_view text) const {
         if (log_) log_(text);
     }
@@ -80,6 +103,15 @@ private:
     std::optional<TimePoint> watchdogAt_;    // tmrPTTWatchdog running
     std::optional<TimePoint> secondUnkeyAt_; // the watchdog's Sleep(1000): PTT(False)
     bool warnedNoPort_ = false;
+
+    // The backstop thread (started at the first key) and what it shares.
+    mutable std::mutex mutex_;
+    std::condition_variable wake_;
+    std::thread backstop_;
+    std::chrono::milliseconds backstopAfter_;
+    std::optional<std::chrono::steady_clock::time_point> backstopAt_, backstopSecondAt_;
+    std::vector<std::string> backstopLog_;  // logged by the next poll()
+    bool stopping_ = false;
 };
 
 }  // namespace ardop::rig

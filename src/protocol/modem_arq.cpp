@@ -138,7 +138,35 @@ bool Modem::beforeDecode(int frameType) {
         breakCmd_ = false;
         return false;
     }
+    // IRStoISS, before any decode (ProcessNewSamples): nothing is accepted
+    // here, so a data frame is answered from its type alone, and an ACK
+    // makes this station the ISS.  Decoding the data frame would put its
+    // carriers in the memory ARQ, where they would complete the next frame
+    // of that type after the turnover (review 2026-12-07 I1).  Upstream
+    // does this whatever the protocol mode and blnTimeoutTriggered.
+    if (state_ == ProtocolState::irsToIss && irsToIssFrame(frameType)) return false;
     return true;
+}
+
+bool Modem::irsToIssFrame(int frameType) {
+    if (frameType >= 0 && core::isDataFrame(static_cast<std::uint8_t>(frameType))) {
+        // Answer any data frame with BREAK; nothing is accepted here.
+        sendControl(0x23, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
+        frameRepeatInterval_ = computeInterFrameInterval(1000 + vb::cint(rnd_.uniform() * 2000));
+        enbArqRpt_ = true;
+        return true;
+    }
+    if (frameType >= 0xE0) {  // ACK: become the ISS
+        enbArqRpt_ = false;
+        lastArqDataFrameToHost_ = -1;
+        if (currentFrameType_ == 0) initializeFrameData();
+        setProtocolState(ProtocolState::iss);
+        ++linkTurnovers_;
+        arqState_ = ArqSubState::issData;
+        sendData(false);
+        return true;
+    }
+    return false;
 }
 
 void Modem::leaderDetected(double offsetHz, int snDb) {
@@ -398,22 +426,10 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
             return;
 
         case ProtocolState::irsToIss:
-            if (data) {
-                // Answer any data frame with BREAK; nothing is accepted here.
-                sendControl(0x23, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
-                frameRepeatInterval_ = computeInterFrameInterval(1000 + vb::cint(rnd_.uniform() * 2000));
-                enbArqRpt_ = true;
-                return;
-            }
-            if (frameType >= 0xE0) {  // ACK: become the ISS
-                enbArqRpt_ = false;
-                lastArqDataFrameToHost_ = -1;
-                if (currentFrameType_ == 0) initializeFrameData();
-                setProtocolState(ProtocolState::iss);
-                ++linkTurnovers_;
-                arqState_ = ArqSubState::issData;
-                sendData(false);
-            }
+            // Normally answered in beforeDecode, undecoded, as upstream's
+            // ProcessNewSamples does ("normally this state would not be
+            // reached"); ProcessRcvdARQFrame keeps the same branches.
+            irsToIssFrame(frameType);
             return;
 
         case ProtocolState::idle:  // the ISS has nothing to send and waits for a BREAK

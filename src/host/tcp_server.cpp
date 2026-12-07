@@ -265,6 +265,8 @@ struct TcpHostServer::Impl {
 
         if (ready(cc, POLLIN | kGone)) {
             if (!readSome(command, [this](auto bytes) { commandFramer.feed(bytes); })) return lostCommand();
+            // A "line" that never ends is not a host speaking the protocol.
+            if (command.open() && commandFramer.pending() > options.maxCommandLine) return lostCommand();
         }
         if (data.open() && ready(dc, POLLIN | kGone)) {
             // objTCPIPData_OnDataIn logs a lost data connection and goes on;
@@ -297,7 +299,9 @@ struct TcpHostServer::Impl {
     bool write(Connection& c, std::span<const std::uint8_t> bytes, bool isCommand) {
         if (!c.open()) return false;
         c.out.insert(c.out.end(), bytes.begin(), bytes.end());
-        if (!c.flush()) {
+        // A host that has stopped reading is treated as gone once too much
+        // is waiting for it, rather than queueing without end.
+        if (!c.flush() || c.out.size() > options.maxQueued) {
             if (isCommand) {
                 dropHost();
                 lostPending = true;

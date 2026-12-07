@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ardop/rig/radio_ptt.hpp"
@@ -160,6 +161,41 @@ TEST_CASE("Rig: the PTT watchdog unkeys after 8 s keyed, and again 1 s later") {
     radio.ptt(true, t0 + 40s);
     radio.ptt(false, t0 + 41s);
     radio.poll(t0 + 60s);
+    CHECK(serial.take() == Strings{"COM5 rts=1", "COM5 rts=0"});
+}
+
+// Review 2026-12-07 P3: upstream's watchdog is a timer of its own, so it
+// unkeys even when the main thread is stuck.  Here poll() runs on the
+// engine thread; the backstop thread covers a stuck engine (here: poll()
+// never called), on the real clock.
+TEST_CASE("Rig: the backstop unkeys when the watchdog is not polled, and logs at the next poll") {
+    FakeSerial serial;
+    std::vector<std::string> logged;
+    RadioPtt radio(serial.opener(), [&](std::string_view s) { logged.emplace_back(s); }, 50ms);
+    std::string error;
+    RadioPorts ports;
+    ports.pttPort = "COM5";
+    ports.pttRts = true;
+    REQUIRE(radio.initPorts(ports, error));
+    serial.take();
+    logged.clear();
+
+    radio.ptt(true, t0);
+    const auto start = std::chrono::steady_clock::now();
+    while (radio.keyed() && std::chrono::steady_clock::now() - start < 5s) std::this_thread::sleep_for(5ms);
+    CHECK_FALSE(radio.keyed());
+    CHECK(logged.empty());  // nothing logged from the backstop's thread
+    std::this_thread::sleep_for(RadioPtt::kSecondUnkey + 300ms);
+    radio.poll(t0 + 1s);  // the engine runs again: the backstop's log, no watchdog of its own
+    CHECK(serial.take() == Strings{"COM5 rts=1", "COM5 rts=0", "COM5 rts=0"});
+    REQUIRE(logged.size() == 1);
+    CHECK(logged[0].find("Force PTT Off") != std::string::npos);
+
+    // A key the engine releases in time leaves the backstop idle.
+    radio.ptt(true, t0 + 2s);
+    radio.ptt(false, t0 + 3s);
+    std::this_thread::sleep_for(200ms);
+    radio.poll(t0 + 4s);
     CHECK(serial.take() == Strings{"COM5 rts=1", "COM5 rts=0"});
 }
 

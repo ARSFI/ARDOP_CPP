@@ -344,22 +344,26 @@ void MainWindow::refresh() {
     sendMenu_->setEnabled(display_.protocolState() == ProtocolState::disc && display_.transmittedFrame().text.empty());
 }
 
+// Each Send action tests the menu's gate again on the engine thread: the
+// menu was enabled from display state, which trails the engine (a call may
+// have come in since).
 void MainWindow::sendId() {
     engine_.post([](tnc::Engine& e) {
         auto& m = e.modem();
-        if (m.protocolState() == ProtocolState::disc && !m.soundIsPlaying()) m.sendId(m.settings().cwid);
+        if (m.sendMenuEnabled()) m.sendId(m.settings().cwid);
     });
 }
 
 void MainWindow::sendTwoTone() {
     engine_.post([](tnc::Engine& e) {
-        auto& m = e.modem();
-        if (!m.soundIsPlaying()) m.sendTwoToneTest();
+        if (e.modem().sendMenuEnabled()) e.modem().sendTwoToneTest();
     });
 }
 
 void MainWindow::sendCwId() {
-    engine_.post([](tnc::Engine& e) { e.modem().sendFskCwId(); });
+    engine_.post([](tnc::Engine& e) {
+        if (e.modem().sendMenuEnabled()) e.modem().sendFskCwId();
+    });
 }
 
 void MainWindow::openSetup() {

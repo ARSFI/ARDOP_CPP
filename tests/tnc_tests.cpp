@@ -135,6 +135,51 @@ TEST_CASE("ardop-tnc: two TNCs on loopback audio, driven over TCP: connect, send
     CHECK(bench.t - (protocol::TimePoint{} + 24h) < 60s);  // about 26 s of air time
 }
 
+// Review 2026-12-07 I4 (not upstream: ARDOP_Win exits when the host goes).
+// With --keep-listening, a TNC whose host has gone ends the session at once
+// rather than ACKing data no one receives, and answers no calls until a
+// host connects again; LISTEN then comes back as it was.
+TEST_CASE("ardop-tnc: --keep-listening without a host ends the session and stops answering calls") {
+    Bench bench;
+    auto& hA = bench.hostA;
+    auto& hB = bench.hostB;
+    hA.send("MYCALL W1AW");
+    hA.send("PROTOCOLMODE ARQ");
+    hB.send("MYCALL K1ABC");
+    hB.send("PROTOCOLMODE ARQ");
+    REQUIRE(bench.runUntil([&] { return hA.saw("PROTOCOLMODE NOW ARQ") && hB.saw("PROTOCOLMODE NOW ARQ"); }, 1s));
+    hA.sendData(std::string(4000, 'x'));
+    hA.send("ARQCALL K1ABC 5");
+    REQUIRE(bench.runUntil([&] { return hB.saw("CONNECTED W1AW 500") && !hB.arqData().empty(); }, 60s));
+    REQUIRE(bench.b.modem().protocolState() == protocol::ProtocolState::irs);
+
+    // B's host dies mid-transfer.
+    hB.cmd.close();
+    hB.data.close();
+    REQUIRE(bench.runUntil([&] { return bench.b.modem().protocolState() == protocol::ProtocolState::disc; }, 2s));
+    CHECK_FALSE(bench.b.modem().listen());
+    CHECK(bench.b.modem().outbound().queued() == 0);
+    // A gets no more ACKs and gives the session up.
+    REQUIRE(bench.runUntil([&] { return bench.a.modem().protocolState() == protocol::ProtocolState::disc; }, 200s));
+
+    // A new call is not answered while B has no host.
+    hA.replies.clear();
+    hA.send("ARQCALL K1ABC 3");
+    REQUIRE(bench.runUntil([&] { return hA.saw("NEWSTATE DISC") || hA.saw("CONNECTED K1ABC 500"); }, 60s));
+    CHECK_FALSE(hA.saw("CONNECTED K1ABC 500"));
+    CHECK(bench.b.modem().protocolState() == protocol::ProtocolState::disc);
+
+    // The next host gets LISTEN back as it was.
+    REQUIRE(hB.cmd.connect(bench.b.server().commandPort()));
+    REQUIRE(bench.runUntil([&] { return bench.b.modem().listen(); }, 1s));
+    // ... and its first call is answered and stays up (no ABORT left set).
+    hA.replies.clear();
+    hA.send("ARQCALL K1ABC 5");
+    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 500"); }, 60s));
+    bench.runUntil([] { return false; }, 5s);
+    CHECK(bench.b.modem().connected());
+}
+
 TEST_CASE("ardop-tnc: CLOSE ends the TNC; the codec starts on time or on CODEC TRUE") {
     protocol::TimePoint t = protocol::TimePoint{} + 24h;
     audio::PacedAudioPort port([&] { return t; });
@@ -357,6 +402,8 @@ namespace {
 // An audio port that can fail or go quiet on demand.
 struct FlakyPort final : audio::AudioPort {
     bool running = false, broken = false, quiet = false;
+    bool stuck = false;  // playback takes samples and never plays them
+    std::size_t held = 0;
     int starts = 0;
     std::string capture, playback;
     std::size_t readCapture(std::span<std::int16_t> out) override {
@@ -365,15 +412,22 @@ struct FlakyPort final : audio::AudioPort {
         std::fill_n(out.begin(), n, std::int16_t{0});
         return n;
     }
-    std::size_t writePlayback(std::span<const std::int16_t> s) override { return s.size(); }
-    std::size_t playbackPending() const override { return 0; }
+    std::size_t writePlayback(std::span<const std::int16_t> s) override {
+        if (stuck) held += s.size();
+        return s.size();
+    }
+    std::size_t playbackPending() const override { return held; }
+    void discardPlayback() override { held = 0; }
     bool start(std::string&) override {
         ++starts;
         running = true;
         broken = false;
         return true;
     }
-    void stop() override { running = false; }
+    void stop() override {
+        running = false;
+        held = 0;
+    }
     void selectDevices(std::string_view c, std::string_view p) override {
         capture = c;
         playback = p;
@@ -418,6 +472,60 @@ TEST_CASE("ardop-tnc: a sound device that stops, or goes quiet for 10 s, is rest
     run(1500ms);
     CHECK(port.starts == 3);
     CHECK(e.codecRunning());
+}
+
+// Review 2026-12-07 I2 (not upstream: ARDOP_Win polls DirectSound and
+// waits at most 10 s in SendFrame): a playback device that stops taking
+// samples without reporting it, while capture goes on, must not keep the
+// radio keyed.  2 s past the frame's length the codec is restarted, which
+// sends PTT FALSE first.
+TEST_CASE("ardop-tnc: a frame that never finishes playing releases PTT and restarts the codec") {
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    FlakyPort port;
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.exitWhenHostLeaves = false;
+    tnc::Engine e(o, port, [&] { return t; });
+    std::string error;
+    REQUIRE(e.start(error));
+    ScriptedHost host;
+    REQUIRE(host.cmd.connect(e.server().commandPort()));
+    REQUIRE(host.data.connect(e.server().dataPort()));
+    const auto run = [&](const std::function<bool()>& done, std::chrono::milliseconds limit) {
+        for (const auto end = t + limit; t < end; t += 10ms) {
+            e.service(0ms);
+            host.drain();
+            if (done()) return true;
+        }
+        return false;
+    };
+    REQUIRE(run([&] { return e.server().dataConnected() && e.codecRunning(); }, 2s));
+    REQUIRE(port.starts == 1);
+
+    port.stuck = true;
+    host.send("MYCALL W1AW");
+    host.send("CWID FALSE");  // the ID frame alone
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT TRUE"); }, 2s));
+    const auto keyed = t;
+    REQUIRE(run([&] { return host.saw("PTT FALSE"); }, 10s));
+    // The ID frame is about 1.5 s: released within its length plus 2 s.
+    CHECK(t - keyed < 4s);
+    CHECK(t - keyed > 2s);
+    CHECK_FALSE(e.codecRunning());
+    CHECK_FALSE(e.modem().pttKeyed());
+    port.stuck = false;
+    REQUIRE(run([&] { return e.codecRunning(); }, 3s));
+    CHECK(port.starts == 2);
+    CHECK(e.modem().protocolState() == protocol::ProtocolState::disc);
+    // A frame that plays normally is not cut short.
+    host.replies.clear();
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT FALSE"); }, 5s));
+    CHECK(e.codecRunning());
+    CHECK(port.starts == 2);
+    e.shutdown();
 }
 
 TEST_CASE("ardop-tnc: --write-wav records what the TNC hears and each frame it sends") {

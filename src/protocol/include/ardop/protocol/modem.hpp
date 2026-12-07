@@ -76,6 +76,12 @@ public:
     void codecStarted();
     /// StopCodec: release PTT, stop playback, OFFLINE.
     void codecStopped();
+    /// HandlePendingPlaybackDeviceFailure's blnFramePending = False: the
+    /// sound device failed (or stalled), so the frame waiting to be repeated
+    /// is dropped rather than played after the restart.  The application
+    /// then stops the codec.  A restart for capture silence keeps it, as
+    /// upstream does.
+    void playbackDeviceFailed() noexcept { framePending_ = false; }
     /// ResetReceiveBuffersAfterCodecRestart.
     void resetReceiveBuffersAfterCodecRestart();
 
@@ -122,6 +128,12 @@ public:
     bool startFec(std::span<const std::uint8_t> data, std::string_view mode, int repeats, bool sendId);
     /// Abort (FECSEND FALSE, ABORT): takes effect when the current frame ends.
     void abort();
+    /// Not upstream (review 2026-12-07 I4): ABORT's dirty disconnect at
+    /// once, in any state, for a TNC whose host has gone: nothing pending or
+    /// repeating, the outbound queue purged, DISC.  Unlike abort() it leaves
+    /// no ABORT flag behind to end the next call.  A frame already playing
+    /// finishes.
+    void abortNow();
     /// Main.SendID (SENDID): the ID frame, optionally with CW ID, played at
     /// once if nothing is playing.  The host also gets it as IDF data.
     void sendId(bool withCwId);
@@ -169,6 +181,11 @@ public:
     void keyPtt(bool keyed);
 
     [[nodiscard]] bool soundIsPlaying() const noexcept { return soundStreamPlay_ && !playbackDone_; }
+    /// MainPoll's gate for the Send menu (ID frame, two-tone test, CW ID):
+    /// DISC with nothing playing.  The GUI enables the menu from display
+    /// state, which trails the engine, so each action tests it again where
+    /// it runs (review 2026-12-07 P4).
+    [[nodiscard]] bool sendMenuEnabled() const noexcept { return state_ == ProtocolState::disc && !soundIsPlaying(); }
     [[nodiscard]] bool framePending() const noexcept { return framePending_; }
     [[nodiscard]] bool pttKeyed() const noexcept { return lastPtt_; }
     /// strLastWavStream: the name of the prepared frame.
@@ -234,6 +251,9 @@ private:
     std::string idFrameName(std::string_view call) const;
     // ARQ (modem_arq.cpp)
     void processRcvdArqFrame(int frameType, const core::DecodedFrame& frame);
+    /// IRStoISS: a data frame answered with BREAK, an ACK making this
+    /// station the ISS.  False for any other frame.
+    bool irsToIssFrame(int frameType);
     void sendData(bool restoreQueue);
     void sendDataFrame();  // the rest of SendData, after any 10 minute ID
     bool send10MinId();

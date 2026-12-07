@@ -142,11 +142,18 @@ void Engine::service(std::chrono::milliseconds wait) {
         }
         if (playback_.pump()) modem_.playbackFinished();
         // The device stopped by itself (HandlePendingPlaybackDeviceFailure),
-        // or MainPoll's "> 10 seconds with no sound card samples".
+        // or MainPoll's "> 10 seconds with no sound card samples".  Also
+        // (not upstream; review 2026-12-07 I2) a frame still playing 2 s
+        // past its length: a playback device that stopped taking samples
+        // without saying so would otherwise keep PTT on, and the modem
+        // deaf, for good.  Stopping the codec unkeys first.
         const bool silent = now - lastCapture_ > options_.noSamplesRestart;
-        if (audio_.failed() || silent) {
-            log(silent ? "No sound card samples for 10 s: restarting the codec"
-                       : "The sound device stopped: restarting the codec");
+        const bool stalled = playback_.overdue(now);
+        if (audio_.failed() || silent || stalled) {
+            log(silent    ? "No sound card samples for 10 s: restarting the codec"
+                : stalled ? "Playback did not finish 2 s after the frame's length: releasing PTT, restarting the codec"
+                          : "The sound device stopped: restarting the codec");
+            if (!silent) modem_.playbackDeviceFailed();  // review 2026-12-07 P2
             std::string fault;
             stopCodec(fault);
             codecStartAt_ = now + (silent ? 1s : 2s);
@@ -169,11 +176,29 @@ void Engine::commandLine(std::string_view line) {
 
 void Engine::dataBlock(std::span<const std::uint8_t> block) { modem_.outbound().add(block); }
 
-void Engine::hostConnected() { log("Host connected"); }
+void Engine::hostConnected() {
+    log("Host connected");
+    if (listenForNextHost_) {
+        modem_.setListen(*listenForNextHost_);
+        listenForNextHost_.reset();
+    }
+}
 
 void Engine::hostLost() {
     log("Host closed the command connection");
-    if (options_.exitWhenHostLeaves) running_ = false;  // Main.blnClosing
+    if (options_.exitWhenHostLeaves) {
+        running_ = false;  // Main.blnClosing
+        return;
+    }
+    // Not upstream (review 2026-12-07 I4): ARDOP_Win exits, which ends any
+    // session by silence.  Staying up, the TNC must not go on ACKing data
+    // no one receives, sending what a dead host queued, or answering calls
+    // for no one: end the session at once (ABORT), purge the queue, and
+    // stop listening until the next host connects.
+    if (!listenForNextHost_) listenForNextHost_ = modem_.listen();
+    modem_.abortNow();
+    modem_.setListen(false);
+    log("No host: any session ended, LISTEN off until a host connects");
 }
 
 bool Engine::initRadioPorts(std::string& fault) {
@@ -268,6 +293,11 @@ bool Engine::Playback::play(std::span<const std::int16_t> samples) {
             engine_.log("--write-wav: " + error);
     }
     active_ = true;
+    // 12 kHz: the frame's own length, then kOverrun for device latency.
+    deadline_ = engine_.clock_() +
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::duration<double, std::milli>(1000.0 * static_cast<double>(frame_.size()) / 12000.0)) +
+                kOverrun;
     return engine_.codecRunning_;
 }
 
