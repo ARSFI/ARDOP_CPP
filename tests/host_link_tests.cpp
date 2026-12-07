@@ -179,13 +179,14 @@ struct Tnc final : TcpHostServer::Handler {
     Radio radio;
     Environment env;
     HostSettings hostSettings;
-    TcpHostServer server{{"127.0.0.1", 0}, *this};
+    TcpHostServer server;
     HostLink link{server};
     Modem modem;
     CommandProcessor processor{modem, link, env, hostSettings};
     int connects = 0, losses = 0;
 
-    Tnc() : modem(settings(), link, radio, [this] { return t; }) {
+    explicit Tnc(TcpHostServer::Options options = {"127.0.0.1", 0})
+        : server(std::move(options), *this), modem(settings(), link, radio, [this] { return t; }) {
         std::string error;
         REQUIRE_MESSAGE(server.listen(error), error);
         modem.codecStarted();
@@ -254,6 +255,38 @@ TEST_CASE("Host link: the host closing its command port is reported (upstream th
     cmd.close();
     REQUIRE(pollUntil([&] { tnc.step(); }, [&] { return tnc.losses == 1; }));
     CHECK_FALSE(tnc.server.commandConnected());
+}
+
+// Review 2026-12-07 P5: what a host can make the TNC hold is bounded.
+TEST_CASE("Host link: a command line that never ends drops the host") {
+    TcpHostServer::Options o{"127.0.0.1", 0};
+    o.maxCommandLine = 100;
+    Tnc tnc(o);
+    TcpClient cmd;
+    REQUIRE(cmd.connect(tnc.server.commandPort()));
+    REQUIRE(pollUntil([&] { tnc.step(); }, [&] { return tnc.server.commandConnected(); }));
+    cmd.send(std::string(100, 'A'));  // at the limit: held
+    for (int i = 0; i < 5; ++i) tnc.step();
+    CHECK(tnc.server.commandConnected());
+    cmd.send("A");
+    REQUIRE(pollUntil([&] { tnc.step(); }, [&] { return tnc.losses == 1; }));
+    CHECK_FALSE(tnc.server.commandConnected());
+}
+
+TEST_CASE("Host link: a host that stops reading its data port loses it") {
+    TcpHostServer::Options o{"127.0.0.1", 0};
+    o.maxQueued = 64 * 1024;
+    Tnc tnc(o);
+    TcpClient cmd, data;
+    REQUIRE(cmd.connect(tnc.server.commandPort()));
+    REQUIRE(data.connect(tnc.server.dataPort()));
+    REQUIRE(pollUntil([&] { tnc.step(); }, [&] { return tnc.link.hostConnected(); }));
+    // The host never reads: the socket buffers fill, then the queue.
+    const std::vector<std::uint8_t> block(60000, 'x');
+    for (int i = 0; i < 2000 && tnc.server.dataConnected(); ++i) tnc.link.data("ARQ", block);
+    CHECK_FALSE(tnc.server.dataConnected());
+    CHECK(tnc.server.commandConnected());  // as a failed data write: that port only
+    CHECK(tnc.losses == 0);
 }
 
 TEST_CASE("Host link: a second host replaces the first on both ports") {

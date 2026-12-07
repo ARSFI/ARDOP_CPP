@@ -12,6 +12,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -29,6 +30,13 @@ public:
         /// MCB.TCPPort ("TCPIP Port"); the data port is this + 1.  0 binds
         /// both to free ports (tests); commandPort()/dataPort() say which.
         std::uint16_t port = 8515;
+        /// Not upstream (review 2026-12-07 P5): limits on what a host can
+        /// make the TNC hold.  A command line longer than this with no CR
+        /// drops the host, as does more than maxQueued bytes of replies a
+        /// host is not reading (on the data port only that connection is
+        /// closed).  Upstream's buffers grow, and its writes block instead.
+        std::size_t maxCommandLine = 64 * 1024;
+        std::size_t maxQueued = 16 * 1024 * 1024;
     };
 
     class Handler {
