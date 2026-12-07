@@ -153,6 +153,7 @@ void Engine::service(std::chrono::milliseconds wait) {
             log(silent    ? "No sound card samples for 10 s: restarting the codec"
                 : stalled ? "Playback did not finish 2 s after the frame's length: releasing PTT, restarting the codec"
                           : "The sound device stopped: restarting the codec");
+            if (!silent) modem_.playbackDeviceFailed();  // review 2026-12-07 P2
             std::string fault;
             stopCodec(fault);
             codecStartAt_ = now + (silent ? 1s : 2s);

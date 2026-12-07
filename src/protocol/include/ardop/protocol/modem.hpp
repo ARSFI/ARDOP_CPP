@@ -76,6 +76,12 @@ public:
     void codecStarted();
     /// StopCodec: release PTT, stop playback, OFFLINE.
     void codecStopped();
+    /// HandlePendingPlaybackDeviceFailure's blnFramePending = False: the
+    /// sound device failed (or stalled), so the frame waiting to be repeated
+    /// is dropped rather than played after the restart.  The application
+    /// then stops the codec.  A restart for capture silence keeps it, as
+    /// upstream does.
+    void playbackDeviceFailed() noexcept { framePending_ = false; }
     /// ResetReceiveBuffersAfterCodecRestart.
     void resetReceiveBuffersAfterCodecRestart();
 

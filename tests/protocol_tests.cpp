@@ -366,6 +366,38 @@ TEST_CASE("Modem in IRStoISS answers data and ACK frames without decoding them")
     CHECK(m.arqState() == ArqSubState::issData);
 }
 
+// Review 2026-12-07 P2: after a playback-device failure ARDOP_Win clears
+// blnFramePending (Main.vb HandlePendingPlaybackDeviceFailure), so a frame
+// waiting to be repeated is not played from DISC after the restart.
+TEST_CASE("Modem: a playback-device failure drops the frame waiting to be repeated") {
+    for (const bool failed : {false, true}) {
+        CAPTURE(failed);
+        Settings s;
+        s.protocolMode = ProtocolMode::arq;
+        Rig rig(s);
+        auto& m = rig.modem;
+        ModemTestPeer peer{m};
+        m.setProtocolState(ProtocolState::iss);
+        peer.setArq(ArqSubState::issData, true);
+        m.sendFrame(frame(), "4PSK.500.100.E");
+        rig.run(200ms);
+        REQUIRE(rig.radio.played.size() == 1);
+        rig.finishPlayback();
+        REQUIRE(m.framePending());  // the repeat, due in frameRepeatInterval
+        // The device fails before the repeat; the codec restarts in a second.
+        if (failed) m.playbackDeviceFailed();
+        m.codecStopped();
+        CHECK_FALSE(m.pttKeyed());
+        rig.run(1000ms);
+        m.codecStarted();
+        CHECK(m.protocolState() == ProtocolState::disc);
+        rig.run(5000ms);
+        // Without the failure (capture silence, as upstream) the old frame
+        // is still pending and plays once from DISC.
+        CHECK(rig.radio.played.size() == (failed ? 1u : 2u));
+    }
+}
+
 TEST_CASE("Modem ARQ timeouts and the final ID") {
     Settings s;
     s.callsign = "W1AW";
