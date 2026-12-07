@@ -53,7 +53,7 @@ struct Event {
     int rptr = 0, snDb = 0, mfsReadPtr = 0, filteredLength = 0, leaderRcvdMs = 0, frameType = 0, quality = 0;
     bool ok = false;
     double offset = 0;
-    std::string filteredSha;
+    std::string filteredSha, dataHex;
 };
 
 Event makeEvent(int block, std::string name) {
@@ -179,6 +179,11 @@ std::vector<Event> replay(const std::vector<std::int16_t>& wav, int leaderMs) {
                     e.mfsReadPtr = demod.mfsReadPtr();
                     e.filteredLength = filteredLength();
                     e.filteredSha = filtered();
+                    e.frameType = frameType;
+                    const auto decoded = demod.decodeFrame(frameType, DecodeContext{});
+                    e.ok = decoded.ok;
+                    e.dataHex = ardop::test::toHex(decoded.data);
+                    e.quality = demod.lastReceivedFrameQuality();
                     events.push_back(e);
                     state = State::SearchingForLeader;
                     demod.clearAllMixedSamples();
@@ -198,6 +203,7 @@ TEST_CASE("Receive front end matches ARDOP_Win stage by stage on every traced WA
     const auto& files = trace["files"].array;
     REQUIRE(files.size() == 297);
     int matched = 0;
+    int decodesChecked = 0;
     for (const auto& file : files) {
         const std::string name = file["file"].string;
         CAPTURE(name);
@@ -207,7 +213,7 @@ TEST_CASE("Receive front end matches ARDOP_Win stage by stage on every traced WA
         const auto& expected = file["events"].array;
         CHECK(events.size() == expected.size());
         bool same = events.size() == expected.size();
-        bool decoded = false;  // DecodeFrame (not ported yet) sets the quality later events report
+        bool unported = false;  // a PSK/16QAM decode sets the quality later events report
         for (std::size_t i = 0; i < std::min(events.size(), expected.size()); ++i) {
             const auto& got = events[i];
             const auto& want = expected[i];
@@ -237,13 +243,25 @@ TEST_CASE("Receive front end matches ARDOP_Win stage by stage on every traced WA
             }
             if (kind == "frameType") {
                 check(got.frameType == want["frameType"].asInt(), "frameType");
-                if (!decoded) check(got.quality == want["lastRcvdFrameQuality"].asInt(), "quality");
+                if (!unported) check(got.quality == want["lastRcvdFrameQuality"].asInt(), "quality");
             }
-            if (kind == "decode") decoded = true;
+            if (kind == "decode") {
+                const auto type = static_cast<std::uint8_t>(got.frameType);
+                const auto info = frameParameters(type);
+                if (info && isDataFrame(type) && info->modulation != Modulation::FSK4) {
+                    unported = true;  // PSK and 16QAM bodies come next
+                } else {
+                    ++decodesChecked;
+                    check(got.ok == want["ok"].boolean, "decode ok");
+                    check(got.dataHex == want["dataHex"].string, "data");
+                    if (!unported) check(got.quality == want["lastRcvdFrameQuality"].asInt(), "decode quality");
+                }
+            }
         }
         if (same) ++matched;
     }
     CHECK(matched == 297);
+    MESSAGE("4FSK decodes checked: " << decodesChecked);
 }
 
 TEST_CASE("Front end pieces outside the trace") {

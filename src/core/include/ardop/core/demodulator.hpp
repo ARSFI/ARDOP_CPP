@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace ardop::core {
@@ -78,6 +79,28 @@ struct FrameTypeDecision {
 [[nodiscard]] FrameTypeDecision minimalDistanceFrameType(std::span<const std::int32_t, 40> toneMags,
                                                          const FrameTypeContext& context);
 
+/// The protocol state DecodeFrame consults.
+struct DecodeContext {
+    bool disc = true;    // ProtocolState DISC: PingAck and Ping are decoded only here
+    bool listen = true;  // objProtocol.Listen: Ping is decoded only with LISTEN on
+};
+
+/// DecodeFrame's result: bytData plus what the control-frame decoders
+/// return through their ByRef arguments.
+struct DecodedFrame {
+    bool ok = false;
+    std::vector<std::uint8_t> data;  // bytData
+    std::string caller, target;      // ConReq, Ping
+    std::string callId, gridSquare;  // ID frame (grid as upstream formats it, "[FN31pr]")
+    int timingMs = -1;               // ConAck
+    int snDb = 0;                    // Ping, PingAck
+    int quality = 0;                 // Ping, PingAck; DataACK/NAK (DecodeACKNAK)
+};
+
+/// Compute4FSKSN: S:N (3 kHz) of a 64-symbol 4FSK frame from its tone
+/// magnitudes.  Leaves `snDb` unchanged for any other length.
+void compute4FskSn(std::span<const std::int32_t> toneMags, int& snDb);
+
 class Demodulator {
 public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -116,6 +139,11 @@ public:
     /// here.
     int acquireFrameType(const FrameTypeContext& context, double offsetHz);
 
+    /// DecodeFrame: demodulate and decode the frame body of `frameType` from
+    /// the read pointer.  Updates lastReceivedFrameQuality() as upstream
+    /// does.  PSK and 16QAM frames are not ported yet and fail.
+    DecodedFrame decodeFrame(int frameType, const DecodeContext& context);
+
     /// LastGoodTypeDecode = Now - 30 s: the next leader search scans the
     /// whole tuning range.
     void forceCoarseSearch();
@@ -137,6 +165,19 @@ private:
     bool demodFrameType4Fsk(int ptr, std::array<std::int32_t, 40>& toneMags) const;
     void advanceAfterMiss(int& ptr) const { ptr += settings_.slowCpu ? 480 : 240; }
 
+    // 4FSK bodies (demodulator_fsk.cpp).
+    bool demod1Car4Fsk(int ptr, int baud, int centerFreq, int numSymbols, std::vector<std::uint8_t>& data,
+                       std::vector<std::int32_t>& toneMags);
+    bool demod1Car4Fsk600(int ptr, int baud, int centerFreq, int numSymbols, std::vector<std::uint8_t>& data,
+                          std::vector<std::int32_t>& toneMags);
+    void track1Car4Fsk(int& ptr, int sampPerSymbol, int searchFreq, int baud, std::uint8_t symbol, int step) const;
+    bool demodDecode4FskData(std::uint8_t frameType, std::vector<std::uint8_t>& data, int& quality);
+    bool decode4Fsk600Data(std::uint8_t frameType, std::vector<std::uint8_t>& data, int& quality);
+    bool decodeCallsignFrame(std::uint8_t frameType, std::vector<std::int32_t>& toneMags, std::string& first,
+                             std::string& second, bool grid);
+    bool decodeConAck(std::uint8_t frameType, int& timingMs);
+    bool decodePingAck(std::uint8_t frameType, int& snDb, int& quality);
+
     std::array<std::int32_t, 240> leaderTemplate_{};
     ReceiveSettings settings_;
     Clock clock_;
@@ -155,8 +196,16 @@ private:
     double offsetLastGoodDecode_ = 0;  // global dblOffsetLastGoodDecode
     std::vector<double> hamming_;      // dblHammingWindow
 
+    std::uint8_t lastDataFrameType_ = 0;  // bytLastDataFrameType, shared by all data decoders
+
     // Static locals (per instance in VB).
     double priorFineOffset_ = 1000;  // SearchFor2ToneLeader3
+    std::array<std::uint8_t, 3> symHistory4Fsk_{};     // Demod1Car4FSK
+    std::array<std::uint8_t, 3> symHistory4Fsk600_{};  // Demod1Car4FSK600bd
+    struct Memory600 {                                 // Decode4FSK600bdData: blocks kept across repeats
+        std::uint8_t pass = 0;
+        std::array<std::vector<std::uint8_t>, 3> blocks;
+    } mem600_;
     struct MixFilter {               // FSMixFilter2000Hz
         double zin = 0, zin1 = 0, zin2 = 0, zcomb = 0;
         std::array<double, 27> coef{}, zout0{}, zout1{}, zout2{};
