@@ -11,13 +11,17 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "ardop/audio/audio_port.hpp"
@@ -81,6 +85,22 @@ public:
     /// Runs `action` on the worker before its next turn.  Ignored once the
     /// loop has ended.
     void post(std::function<void(Engine&)> action);
+    /// Runs `f` on the worker and waits for its result (a GUI reading the
+    /// live settings).  nullopt if the loop has ended or `timeout` passes.
+    template <class F>
+    auto call(F f, std::chrono::milliseconds timeout = std::chrono::seconds(2))
+        -> std::optional<std::invoke_result_t<F&, Engine&>> {
+        using R = std::invoke_result_t<F&, Engine&>;
+        auto promise = std::make_shared<std::promise<R>>();
+        auto future = promise->get_future();
+        post([promise, f = std::move(f)](Engine& e) mutable { promise->set_value(f(e)); });
+        if (future.wait_for(timeout) != std::future_status::ready) return std::nullopt;
+        try {
+            return future.get();
+        } catch (const std::future_error&) {  // dropped: the loop ended
+            return std::nullopt;
+        }
+    }
     /// Ends the loop (Engine::shutdown runs on the worker) and joins.
     void stop();
     /// The loop has ended: stop(), or CLOSE / the host leaving.  The queue

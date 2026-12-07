@@ -125,6 +125,9 @@ public:
     /// Main.SendID (SENDID): the ID frame, optionally with CW ID, played at
     /// once if nothing is playing.  The host also gets it as IDF data.
     void sendId(bool withCwId);
+    /// CWIDToolStripMenuItem_Click: the FSK CW ID alone ("DE <call>"),
+    /// unless something is playing.
+    void sendFskCwId();
     /// Main.Send5Sec50BaudTwoTone (host TWOTONETEST): 5 s of the 50 baud
     /// two-tone leader, unless something is already playing.
     void sendTwoToneTest();

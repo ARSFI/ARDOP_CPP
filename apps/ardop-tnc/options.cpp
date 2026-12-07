@@ -129,7 +129,8 @@ std::string usage() {
            "\"PTT Control Port\", \"KeyPTT RTS\", \"KeyPTT DTR\") as ARDOP_Win does.\n";
 }
 
-std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args, std::string& error) {
+std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args, std::string& error,
+                                            std::string_view defaultIni) {
     CommandLine c;
     c.engine.settings.protocolMode = protocol::ProtocolMode::fec;  // INI default "FEC"
     std::optional<std::pair<int, std::string>> hostLaunch;
@@ -223,16 +224,24 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
             return std::nullopt;
         }
     }
-    std::ostringstream text;  // no file: every INI default
+    IniFile ini;  // no file: every INI default
     if (!c.iniPath.empty()) {
         std::ifstream file(c.iniPath, std::ios::binary);
         if (!file) {
             error = "cannot read " + c.iniPath;
             return std::nullopt;
         }
+        std::ostringstream text;
         text << file.rdbuf();
+        ini = IniFile(text.str());
+    } else if (!defaultIni.empty()) {
+        c.iniPath = defaultIni;
+        if (!ini.load(c.iniPath)) {
+            error = "cannot read " + c.iniPath;
+            return std::nullopt;
+        }
     }
-    applyIni(text.str(), c.engine);
+    applyIni(ini, c.engine);
     if (pttLine && !pttPort) {
         error = "--ptt-line needs --ptt";
         return std::nullopt;

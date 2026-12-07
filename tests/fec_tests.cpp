@@ -304,6 +304,20 @@ TEST_CASE("SendID with and without CW ID") {
     CHECK(mod.cwId("w1aw") == mod.cwId("W1AW"));
 }
 
+TEST_CASE("The Send menu's CWID (FSK): the CW ID alone") {
+    Station st(harnessSettings());
+    const ardop::core::Modulator mod;
+    st.modem.sendFskCwId();
+    REQUIRE(st.radio.played.size() == 1);
+    const auto cw = mod.cwId("DE W1AW");
+    CHECK(std::equal(st.radio.played[0].begin(), st.radio.played[0].end(), cw.begin(), cw.end(),
+                     [](std::int16_t a, std::int32_t b) { return a == b; }));
+    CHECK(st.modem.lastWaveName() == "FSK CWID:  DE W1AW");
+    CHECK(st.host.received.empty());  // no IDF to the host
+    st.modem.sendFskCwId();           // while playing: nothing
+    CHECK(st.radio.played.size() == 1);
+}
+
 TEST_CASE("PING repeats in DISC, FEC mode") {
     Station st(harnessSettings());
     REQUIRE(st.modem.sendPing("W1AW", "K1ABC", 3));

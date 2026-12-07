@@ -83,6 +83,9 @@ public:
     /// restart when the devices changed or nothing has been captured for
     /// 5 s, and the radio's ports when radio control has just been turned on.
     void applySetup(const Setup& before, const Setup& after, std::uint16_t tcpPort);
+    /// The setup form closed without OK: Main still restarts the sound card
+    /// when nothing has been captured for 5 s.
+    void setupCancelled();
     /// Called each time the sound card has started (to log what opened).
     void setCodecStartedHook(std::function<void()> hook) { onCodecStarted_ = std::move(hook); }
 
@@ -144,6 +147,7 @@ private:
     std::vector<std::int16_t> captureBuffer_;
     audio::WavWriter rxWav_;
     int txWavCount_ = 0;
+    void restartAfterSetup(bool devicesChanged);
     [[nodiscard]] std::string wavPath(std::string_view kind, std::string_view label = {});
 };
 

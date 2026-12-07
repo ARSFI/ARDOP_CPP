@@ -138,3 +138,18 @@ TEST_CASE("engine thread: stop() from the GUI ends the loop and joins") {
     CHECK(worker->finished());
     worker.reset();  // the destructor after stop() is fine
 }
+
+TEST_CASE("engine thread: call() returns a result from the worker, or nothing once it has ended") {
+    tnc::EventQueue queue;
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.settings.callsign = "W1AW";
+    tnc::EngineThread worker(o, std::make_unique<audio::PacedAudioPort>(), queue);
+    std::string error;
+    REQUIRE(worker.start(error));
+    const auto call = worker.call([](tnc::Engine& e) { return e.modem().settings().callsign; });
+    REQUIRE(call);
+    CHECK(*call == "W1AW");
+    worker.stop();
+    CHECK_FALSE(worker.call([](tnc::Engine&) { return 1; }, 200ms));
+}

@@ -63,20 +63,27 @@ Setup Engine::setup(const IniFile& ini) const {
 
 void Engine::applySetup(const Setup& before, const Setup& after, std::uint16_t tcpPort) {
     tnc::applySetup(after, tcpPort, modem_.settings(), options_.hostSettings, options_.tcp);
-    std::string fault;
-    if (devicesChanged(before, after) || clock_() - lastCapture_ > std::chrono::seconds(5)) {
-        if (options_.hostSettings.debugLog) log("[BasicSetupDialog] Restarting Codecs");
-        if (stopCodec(fault)) {
-            fault.clear();
-            if (!startCodec(fault)) log("[BasicSetupDialog] Failure to restart Codec after setup change. Fault: " + fault);
-        } else {
-            log("[BasicSetupDialog] Failure to stop Codec after setup change. Fault: " + fault);
-        }
-    }
+    restartAfterSetup(devicesChanged(before, after));
     if (modem_.settings().radioControl && !options_.hostSettings.radio.present) {
         options_.hostSettings.radio.present = true;
-        fault.clear();
+        std::string fault;
         initRadioPorts(fault);
+    }
+}
+
+void Engine::setupCancelled() { restartAfterSetup(false); }
+
+void Engine::restartAfterSetup(bool devicesChanged) {
+    // BasicSetupToolStripMenuItem_Click: DialogResult.OK, or more than 5 s
+    // since the last sound card sample.
+    if (!devicesChanged && clock_() - lastCapture_ <= std::chrono::seconds(5)) return;
+    if (options_.hostSettings.debugLog) log("[BasicSetupDialog] Restarting Codecs");
+    std::string fault;
+    if (stopCodec(fault)) {
+        fault.clear();
+        if (!startCodec(fault)) log("[BasicSetupDialog] Failure to restart Codec after setup change. Fault: " + fault);
+    } else {
+        log("[BasicSetupDialog] Failure to stop Codec after setup change. Fault: " + fault);
     }
 }
 

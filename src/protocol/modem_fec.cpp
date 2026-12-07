@@ -192,6 +192,13 @@ void Modem::sendId(bool withCwId) {
     }
 }
 
+void Modem::sendFskCwId() {
+    if (soundIsPlaying()) return;
+    createWaveStream(modulator_.cwId("DE " + settings_.callsign));
+    lastWaveName_ = "FSK CWID:  DE " + settings_.callsign;
+    playSoundStream();
+}
+
 void Modem::sendTwoToneTest() {
     if (soundIsPlaying()) return;
     createWaveStream(modulator_.twoToneTest());

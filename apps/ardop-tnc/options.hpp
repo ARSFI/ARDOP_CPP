@@ -30,8 +30,10 @@ struct CommandLine {
 
 /// Parse the arguments (without argv[0]).  nullopt with `error` set on a
 /// bad argument; the INI file is read when one is named.
+/// `defaultIni` (the GUI's own file) is read when --ini is not given, if
+/// it exists; a file named with --ini must exist.
 [[nodiscard]] std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args,
-                                                         std::string& error);
+                                                         std::string& error, std::string_view defaultIni = {});
 
 /// InitializeFromIni's part of the settings, from INI text, and [Radio]
 /// (radio control and the PTT port).  Keys and defaults as ARDOP_Win

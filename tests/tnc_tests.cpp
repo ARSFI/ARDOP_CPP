@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -509,10 +510,38 @@ TEST_CASE("ardop-tnc: the setup form's OK applies the settings and restarts the 
     CHECK(port.capture == "BlackHole 2ch");
     CHECK(e.codecRunning());
 
-    // Nothing captured for over 5 s: restarted even with the same devices.
+    // Nothing captured for over 5 s: restarted even with the same devices,
+    // and even when the form is abandoned.
     port.quiet = true;
     run(5100ms);
     const auto same = e.setup(ini);
     e.applySetup(same, same, 8600);
     CHECK(port.starts == 3);
+    e.setupCancelled();
+    CHECK(port.starts == 3);  // just restarted
+    run(5100ms);
+    e.setupCancelled();
+    CHECK(port.starts == 4);
+}
+
+TEST_CASE("ardop-tnc: the GUI's own INI file is read when there is one; --ini must exist") {
+    const auto dir = std::filesystem::temp_directory_path() / "ardop-ini-test";
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "ARDOP_Win TNC.ini").string();
+    std::filesystem::remove(path);
+    std::string error;
+    auto c = tnc::parseCommandLine({}, error, path);  // none yet: defaults
+    REQUIRE(c);
+    CHECK(c->iniPath == path);
+    CHECK(c->engine.settings.leaderLength == 160);
+    {
+        std::ofstream f(path, std::ios::binary);
+        f << "[ARDOP_Win TNC]\r\nLeaderLength=240\r\nTCPIP Port=8600\r\n";
+    }
+    c = tnc::parseCommandLine({"--port", "8700"}, error, path);
+    REQUIRE(c);
+    CHECK(c->engine.settings.leaderLength == 240);
+    CHECK(c->engine.tcp.port == 8700);  // the command line wins
+    CHECK_FALSE(tnc::parseCommandLine({"--ini", (dir / "missing.ini").string()}, error, path));
+    std::filesystem::remove_all(dir);
 }
