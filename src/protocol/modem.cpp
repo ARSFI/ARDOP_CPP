@@ -19,6 +19,8 @@ namespace {
 core::ReceiveSettings receiveSettings(const Settings& s) {
     core::ReceiveSettings r;
     r.tuningRange = s.tuningRange;
+    r.squelch = s.squelch;
+    r.slowCpu = s.slowCpu;
     return r;
 }
 
@@ -140,7 +142,10 @@ void Modem::capture(std::span<const std::int16_t> block) {
     }
     // While playing, the capture is the station's own transmission.
     if (soundIsPlaying()) return;
-    receiver_.demodulator().settings().tuningRange = settings_.tuningRange;
+    auto& rs = receiver_.demodulator().settings();  // the host may change these at any time
+    rs.tuningRange = settings_.tuningRange;
+    rs.squelch = settings_.squelch;
+    rs.slowCpu = settings_.slowCpu;
     receiver_.setLeaderLengthMs(settings_.leaderLength);
     receiver_.process(block, *this);
     if (state_ == ProtocolState::disc) updateBusyDetector(block);

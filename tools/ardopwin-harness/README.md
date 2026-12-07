@@ -38,6 +38,7 @@ dotnet bin/Release/net10.0/ardopwin-harness.dll rs-table ../../tests/vectors/ard
 dotnet bin/Release/net10.0/ardopwin-harness.dll busy-table ../../tests/vectors ../../tests/vectors/ardop_win_busy/busy_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll fec-table ../../tests/vectors/ardop_win_fec/fec_cases.json
 dotnet bin/Release/net10.0/ardopwin-harness.dll arq-script ../../tests/vectors/ardop_win_arq/arq_cases.json
+dotnet bin/Release/net10.0/ardopwin-harness.dll host-script ../../tests/vectors/ardop_win_host/host_cases.json
 ```
 
 `busy-table` runs `UpdateBusyDetector`'s FFT and the unmodified
@@ -56,6 +57,13 @@ the host commands and data, the frames `SendFrame` was given and the
 protocol state after each step (see `Harness/Arq.vb`). VB's `Rnd` state is
 per process, so each case resets it by reflection on `ProjectData`; each
 case stops the protocol's timers when it ends.
+
+`host-script` runs `ProcessCommandFromHost`, extracted verbatim from
+`HostInterfaceNoIPWorks.vb` by `extract-upstream.sh` (the only edit:
+`Main.obj` becomes `objMain.obj`, the shim's instance), on a fresh TNC per
+case, recording the wire text, any exception, the Main/Radio members it
+called and the host-visible settings (see `Harness/Host.vb` and
+`Shims/MainHost.vb`).
 
 On .NET 10 the harness registers `CodePagesEncodingProvider`: upstream's
 debug logging calls `Chr()` on bytes 128-255, which .NET Framework maps

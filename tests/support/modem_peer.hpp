@@ -37,6 +37,7 @@ struct ModemTestPeer {
     int irsNegotiateBw(int conReqType) { return m.irsNegotiateBw(conReqType); }
     void setSessionBw(int hz) { m.connection_.sessionBw = hz; }
     bool arqRepeat() const { return m.enbArqRpt_; }
+    bool arqDisconnect() const { return m.arqDisconnect_; }
     int rmtLeaderMeas() const { return m.rmtLeaderMeas_; }
 };
 

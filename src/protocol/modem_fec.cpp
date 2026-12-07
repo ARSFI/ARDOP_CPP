@@ -192,6 +192,13 @@ void Modem::sendId(bool withCwId) {
     }
 }
 
+void Modem::sendTwoToneTest() {
+    if (soundIsPlaying()) return;
+    createWaveStream(modulator_.twoToneTest());
+    lastWaveName_ = "5 Sec 50Baud Two Tone";
+    playSoundStream();
+}
+
 bool Modem::sendPing(std::string_view myCall, std::string_view targetCall, int repeats) {
     const auto encoded = core::encodePing(myCall, targetCall);
     if (!encoded || encoded->empty()) return false;

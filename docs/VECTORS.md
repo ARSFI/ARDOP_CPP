@@ -152,6 +152,25 @@ commands. `negotiation` is `IRSNegotiateBW`'s reply and session bandwidth
 per setting and ConReq type; `sessionIds` is `GenerateSessionID` on
 upper/lower case, padded, SSID and empty callsigns.
 
+
+## Host commands (`tests/vectors/ardop_win_host/host_cases.json`)
+
+`ardopwin-harness host-script` runs upstream's own `ProcessCommandFromHost`
+and `CheckGSSyntax` (extracted verbatim by `extract-upstream.sh` into
+`upstream/HostCommands.vb`, with `Radio.strSupportedRadios` in
+`upstream/RadioModels.vb`) on one TNC per case, with no TCP: the shim's
+`SendCommandToHost` records the wire text (`Trim.ToUpper`, CR not shown).
+Steps are a host line (`cmd`), a protocol state set first (`state`) or data
+queued (`queue`). The TNC starts from the INI defaults with MYCALL W1AW,
+GRIDSQUARE FN31pr and PROTOCOLMODE FEC; Main's codec, ID, two-tone and
+radio members are recording stubs (`calls`), with two fixed capture and
+playback device names. After every step: `wire`, `exception` (what
+ProcessCommandFromHost threw: upstream swallows it and the line stays in
+its buffer), `calls`, `frames` (SendFrame labels), the host-visible
+`settings` (MCB and RCB fields; `displayFreq` as `Double.ToString("R")`),
+`state`, `listen`, `monitor`, `queued`, `arqDisconnect`, `codecStarted`
+and `closing`. The 50 cases cover every command upstream recognises, its
+query and set forms, the edges of each range and bad syntax.
 ## Comparison rules
 
 - Decoded frame type, payload bytes and accept/reject decisions: **exact**.

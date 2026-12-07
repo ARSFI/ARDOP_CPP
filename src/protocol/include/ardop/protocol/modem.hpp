@@ -125,6 +125,9 @@ public:
     /// Main.SendID (SENDID): the ID frame, optionally with CW ID, played at
     /// once if nothing is playing.  The host also gets it as IDF data.
     void sendId(bool withCwId);
+    /// Main.Send5Sec50BaudTwoTone (host TWOTONETEST): 5 s of the 50 baud
+    /// two-tone leader, unless something is already playing.
+    void sendTwoToneTest();
     /// SendPING (PING target n): a Ping frame repeated up to n times.
     bool sendPing(std::string_view myCall, std::string_view targetCall, int repeats);
 

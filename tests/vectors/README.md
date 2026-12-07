@@ -131,6 +131,15 @@ timestamps in some STATUS text. The C++ `Modem` matches every step (frame sample
 17 listed field differences, all from adopted classic fixes
 (`tests/arq_conformance_tests.cpp`).
 
+## `ardop_win_host/` (recorded 2026-12-07)
+
+`host_cases.json`: 50 host command scripts (359 steps) through upstream's
+`ProcessCommandFromHost` (`ardopwin-harness host-script`; see
+docs/VECTORS.md), recorded with the `net35` x86 harness on .NET Framework
+3.5 on the Windows test machine; the .NET 10 build gives the identical
+file. The C++ `CommandProcessor` matches every step except the three where
+upstream throws and one adopted ABORT fix (`tests/host_tests.cpp`).
+
 ## Windows confirmation
 
 Confirmed on Windows on 2026-12-06 under the runtime 1.0.2.9 shipped on:
