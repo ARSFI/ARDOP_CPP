@@ -11,15 +11,22 @@ winlink.org.
 
 - **Upstream spec:** ARDOP_Win **1.0.2.9** (ARSFI/ARDOP `bc11cb3`), classic
   modes only. OFDM/LDPC/Burst waits until upstream freezes them.
+- **Versions:** 1.x is **ARDOP 1**, a parity version of today's
+  ARDOP_Win 1.0.2.9: the betas are 1.0.0-beta.1, beta.2, ..., then 1.0.0
+  and 1.0.x fixes. 2.0.0 is kept for **ARDOP 2**, once Phil's new work is
+  in. The TNC says which it is in the About box, its log, and the host's
+  `VERSION` reply (`ARDOP_CPP_1.0.0-BETA.1`); release and beta tags are
+  `v<version>` (`v1.0.0-beta.1`).
 - **Status:** milestones M0 to M3 are done: the modem and protocol
   reproduce ARDOP_Win 1.0.2.9 frame for frame (`tests/vectors` holds
   ARDOP_Win's own frames, noisy and channel cases, and scripted ARQ
   exchanges). M4, the headless TNC `ardop-tnc`, interoperates with
   ardopcf and Pat on Linux and macOS ([docs/INTEROP.md](docs/INTEROP.md));
   the Winlink Express check on Windows is still to run. M5, the Qt GUI
-  `ardop-gui`, has ARDOP_Win's window, menus and setup form (not yet its
-  Optional Radio Setup); the live screen-reader checks are still to run.
-  Not yet released: no installers or signed builds. Deviations from upstream are in
+  `ardop-gui`, has ARDOP_Win's window, menus, setup form and the PTT part
+  of its Optional Radio Setup; the live screen-reader checks are still to
+  run. M6 has started: CI builds unsigned packages (below); no installers
+  or signed builds yet. Deviations from upstream are in
   [docs/PORTING.md](docs/PORTING.md).
 
 ## Build
@@ -59,6 +66,30 @@ Radio Setup form, as `<file>-radio.png`), and
 `ARDOP_GUI_A11Y_DUMP=<file.txt>` writes what screen readers are given
 (roles, names, values). With
 `QT_QPA_PLATFORM=offscreen` this checks the window without a display.
+
+### Packages
+
+`cpack` (or the `package` target) makes the download packages, unsigned
+for now. They are built by CI (the GUI jobs) as artifacts:
+
+| Platform | Package | Contents |
+|---|---|---|
+| macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.1-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
+| Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them, notices |
+| Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
+
+```bash
+cmake --preset release -B build/package -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH=<Qt>
+cmake --build build/package
+cpack --config build/package/CPackConfig.cmake -B build/package/packages
+```
+
+A build of a release or beta tag (`v1.0.0-beta.1`) must match the version
+in CMakeLists.txt, `project(VERSION)` plus `ARDOP_VERSION_PRERELEASE`
+(configure stops otherwise); other builds are named
+`<version>-<git describe>`. Each package has a `.sha256` beside it.
+Homebrew's Qt makes a working but larger bundle (its plugins pull in more
+of Qt); the CI packages use Qt's own binaries.
 
 ## Layout
 

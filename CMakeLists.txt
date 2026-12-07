@@ -1,9 +1,18 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(ardop
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "ARDOP_CPP, the ARDOP Cross-Platform Project: a C++ port of ARSFI ARDOP_Win"
     LANGUAGES CXX)
+
+# Versions: 1.x is ARDOP 1, the classic protocol at parity with ARDOP_Win
+# 1.0.2.9 (1.0.0 the parity release, 1.0.x its fixes); 2.0.0 is kept for
+# ARDOP 2, once Phil's new work (OFDM, LDPC, ...) is in.  Betas carry a
+# pre-release label: 1.0.0-beta.1, beta.2, ...; empty for a release.
+# The full version, ARDOP_VERSION, is what the TNC reports and the release
+# tag (v1.0.0-beta.1) must match.
+set(ARDOP_VERSION_PRERELEASE "beta.1")
+set(ARDOP_PROTOCOL "ARDOP 1")
 
 # Upstream spec this port follows: ARSFI/ARDOP ARDOP_Win, classic baseline.
 set(ARDOP_UPSTREAM_VERSION "1.0.2.9")
@@ -45,6 +54,10 @@ if(ARDOP_BUILD_GUI)
         message(FATAL_ERROR "ARDOP_BUILD_GUI needs ARDOP_BUILD_APPS (the GUI runs the ardop-tnc engine).")
     endif()
     add_subdirectory(apps/ardop-gui)
+endif()
+
+if(ARDOP_BUILD_APPS)
+    include(ArdopPackaging)
 endif()
 
 if(ARDOP_BUILD_TESTS)

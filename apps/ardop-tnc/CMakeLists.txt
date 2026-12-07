@@ -14,3 +14,5 @@ target_link_libraries(ardop_tnc_engine PUBLIC ardop::host ardop::audio ardop::ri
 
 add_executable(ardop-tnc main.cpp)
 target_link_libraries(ardop-tnc PRIVATE ardop::tnc_engine ardop::core ardop::options)
+
+install(TARGETS ardop-tnc RUNTIME DESTINATION bin COMPONENT tnc)

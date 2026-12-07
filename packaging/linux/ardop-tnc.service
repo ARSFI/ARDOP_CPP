@@ -1,0 +1,24 @@
+# ardop-tnc as a systemd user service (the sound card belongs to the user's
+# session, PipeWire or PulseAudio).  Install:
+#
+#   install -Dm755 bin/ardop-tnc ~/.local/bin/ardop-tnc
+#   install -Dm644 share/ardop-cpp/systemd/ardop-tnc.service \
+#       ~/.config/systemd/user/ardop-tnc.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now ardop-tnc
+#
+# Edit ExecStart for the sound card (--capture/--playback, or --ini with
+# ARDOP_Win's INI file) and PTT (--ptt /dev/ttyUSB0).  Hosts (Pat, ...)
+# connect to 127.0.0.1:8515.  The log goes to the journal:
+# journalctl --user -u ardop-tnc
+[Unit]
+Description=ARDOP TNC (ARDOP_CPP, headless)
+After=sound.target pipewire.service pulseaudio.service
+
+[Service]
+ExecStart=%h/.local/bin/ardop-tnc --keep-listening
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
