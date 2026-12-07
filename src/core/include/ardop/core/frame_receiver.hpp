@@ -57,6 +57,9 @@ public:
 
     /// Back to leader search, dropping buffered audio.
     void reset();
+    /// State = SearchingForLeader only: buffered audio is searched from the
+    /// read pointer (the LISTEN FALSE path).
+    void searchForLeader() noexcept { state_ = State::searchingForLeader; }
 
     [[nodiscard]] State state() const noexcept { return state_; }
     [[nodiscard]] Demodulator& demodulator() noexcept { return demod_; }

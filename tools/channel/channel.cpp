@@ -119,17 +119,6 @@ private:
 
 }  // namespace
 
-float VbRandom::rnd(float number) noexcept {
-    if (number != 0.0f) {
-        if (number < 0.0f) {
-            const auto bits = static_cast<std::int64_t>(std::bit_cast<std::uint32_t>(number));
-            seed_ = static_cast<std::int32_t>((bits + (bits >> 24)) & 0xFFFFFF);
-        }
-        seed_ = static_cast<std::int32_t>((static_cast<std::int64_t>(seed_) * 16598013 + 12820163) & 0xFFFFFF);
-    }
-    return static_cast<float>(seed_) / 16777216.0f;
-}
-
 std::uint64_t SplitMix64::next() noexcept {
     state_ += 0x9E3779B97F4A7C15ULL;
     std::uint64_t z = state_;

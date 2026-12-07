@@ -20,21 +20,15 @@
 #include <string_view>
 #include <vector>
 
+#include "ardop/core/vb_random.hpp"
+
 namespace ardop::channel {
 
 inline constexpr double kSampleRate = 12000.0;
 inline constexpr int kNoiseLeaderSamples = 4096;  // noise alone before the signal
 
-/// VB's Rnd (Microsoft.VisualBasic.VBMath): a 24-bit LCG returning Single.
-/// The initial seed is VB's; rnd(negative) reseeds from the float's bits.
-class VbRandom {
-public:
-    float rnd(float number = 1.0f) noexcept;
-    double uniform() noexcept { return static_cast<double>(rnd(1.0f)); }
-
-private:
-    std::int32_t seed_ = 0x50000;
-};
+/// VB's Rnd, now in core (the protocol uses it too).
+using VbRandom = ardop::vb::Random;
 
 /// SplitMix64, the extensions' seedable generator (as SwiftARDOP).
 class SplitMix64 {
