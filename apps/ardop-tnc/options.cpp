@@ -99,6 +99,41 @@ void applyIni(std::string_view text, EngineOptions& o) {
     int port = o.tcp.port;
     num("TCPIP Port", port);
     if (port >= 0 && port < 65535) o.tcp.port = static_cast<std::uint16_t>(port);
+
+    // [Radio]: Main_Load's "Enable Radio Control", and Radio.GetRadioSettings
+    // with its defaults (read here whether or not radio control is on, so a
+    // later RADIOCTRL TRUE finds them; upstream reads them only then).
+    const auto radio = section(text, "Radio");
+    const auto rstr = [&](const char* key, std::string& value, const char* fallback) {
+        const auto it = radio.find(key);
+        value = it != radio.end() ? it->second : fallback;
+    };
+    const auto rnum = [&](const char* key, int& value, int fallback) {
+        const auto it = radio.find(key);
+        const auto v = it != radio.end() ? integer(it->second) : std::nullopt;
+        value = v ? *v : fallback;
+    };
+    const auto rflag = [&](const char* key, bool& value, bool fallback) {
+        const auto it = radio.find(key);
+        const auto v = it != radio.end() ? upper(it->second) : std::string();
+        value = v == "TRUE" ? true : v == "FALSE" ? false : fallback;
+    };
+    auto& r = h.radio;
+    rflag("Enable Radio Control", p.radioControl, false);
+    rflag("Control DTR", r.ctrlPortDtr, true);
+    rflag("Control RTS", r.ctrlPortRts, true);
+    rstr("Mode", r.mode, "USB");
+    rstr("Model", r.model, "none");
+    rnum("Control Baud", r.ctrlPortBaud, 9600);
+    rstr("Icom Address", r.icomAdd, "00");
+    r.icomAdd = upper(trim(r.icomAdd));
+    rstr("Control Port", r.ctrlPort, "None");
+    rnum("Channel Filter Control", r.filter, 0);
+    rflag("Use Internal SC", r.internalSoundCard, false);
+    rflag("KeyPTT DTR", r.pttDtr, false);
+    rflag("KeyPTT RTS", r.pttRts, false);
+    rstr("PTT Control Port", r.pttPort, "VOX/SignaLink");
+    rnum("Antenna Select", r.ant, 0);  // sic: WriteRadioSettings writes "Ant"
 }
 
 std::string usage() {
@@ -115,11 +150,18 @@ std::string usage() {
            "  --playback <name>       playback device (likewise PLAYBACK)\n"
            "  --list-devices          list the sound devices and exit\n"
            "  --audio null            no sound card (silence in, nothing out)\n"
+           "  --ptt <port>            key the radio on this serial port's RTS line\n"
+           "                          (COM3, /dev/ttyUSB0); turns radio control on\n"
+           "  --ptt-line rts|dtr|both the line(s) --ptt keys (default rts)\n"
            "  --log <file>            write the log there instead of stderr\n"
            "  --version, --help\n"
            "\n"
            "A device name matches on the part in parentheses, ignoring case, as\n"
-           "ARDOP_Win does: \"USB AUDIO CODEC\" selects \"Microphone (USB Audio CODEC)\".\n";
+           "ARDOP_Win does: \"USB AUDIO CODEC\" selects \"Microphone (USB Audio CODEC)\".\n"
+           "\n"
+           "Without --ptt the TNC asks the host to key the radio (\"PTT TRUE\"), or\n"
+           "follows the INI file's [Radio] section (\"Enable Radio Control\",\n"
+           "\"PTT Control Port\", \"KeyPTT RTS\", \"KeyPTT DTR\") as ARDOP_Win does.\n";
 }
 
 std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args, std::string& error) {
@@ -127,7 +169,7 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
     c.engine.settings.protocolMode = protocol::ProtocolMode::fec;  // INI default "FEC"
     std::optional<std::pair<int, std::string>> hostLaunch;
     std::optional<int> port;
-    std::optional<std::string> address, captureDevice, playbackDevice;
+    std::optional<std::string> address, captureDevice, playbackDevice, pttPort, pttLine;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const auto arg = args[i];
         const auto value = [&](std::string_view name) -> std::optional<std::string_view> {
@@ -174,6 +216,18 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
             const auto v = value(arg);
             if (!v) return std::nullopt;
             (arg == "--capture" ? captureDevice : playbackDevice) = std::string(*v);
+        } else if (arg == "--ptt") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            pttPort = std::string(*v);
+        } else if (arg == "--ptt-line") {
+            const auto v = value(arg);
+            if (!v) return std::nullopt;
+            if (*v != "rts" && *v != "dtr" && *v != "both") {
+                error = "--ptt-line takes rts, dtr or both";
+                return std::nullopt;
+            }
+            pttLine = std::string(*v);
         } else if (arg == "--list-devices") {
             c.listDevices = true;
         } else if (arg == "--audio") {
@@ -196,15 +250,19 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
             return std::nullopt;
         }
     }
+    std::ostringstream text;  // no file: every INI default
     if (!c.iniPath.empty()) {
         std::ifstream file(c.iniPath, std::ios::binary);
         if (!file) {
             error = "cannot read " + c.iniPath;
             return std::nullopt;
         }
-        std::ostringstream text;
         text << file.rdbuf();
-        applyIni(text.str(), c.engine);
+    }
+    applyIni(text.str(), c.engine);
+    if (pttLine && !pttPort) {
+        error = "--ptt-line needs --ptt";
+        return std::nullopt;
     }
     // tmrStartCODEC: 10 s when a host launched the TNC, 2 s otherwise.
     c.engine.codecStartDelay = hostLaunch ? std::chrono::milliseconds(10000) : std::chrono::milliseconds(2000);
@@ -216,6 +274,14 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
     if (address) c.engine.tcp.address = *address;
     if (captureDevice) c.engine.hostSettings.captureDevice = *captureDevice;
     if (playbackDevice) c.engine.hostSettings.playbackDevice = *playbackDevice;
+    if (pttPort) {
+        auto& r = c.engine.hostSettings.radio;
+        c.engine.settings.radioControl = true;
+        r.pttPort = *pttPort;
+        const auto line = pttLine.value_or("rts");
+        r.pttRts = line != "dtr";
+        r.pttDtr = line != "rts";
+    }
     return c;
 }
 

@@ -474,11 +474,19 @@ void CommandProcessor::process(std::string_view line) {
         }
     } else if (command == "RADIOCTRL") {
         if (!hasParams) {
-            get(boolText(r.control));
+            get(boolText(p.radioControl));
         } else if (isBool()) {
-            r.present = params == "TRUE";  // SetNewRadio, or objRadio = Nothing
-            r.control = params == "TRUE";
-            now(boolText(r.control));
+            const bool on = params == "TRUE";
+            if (on && !r.present) {  // SetNewRadio, InitRadioPorts (its result unused)
+                r.present = true;
+                std::string ignored;
+                env_.initRadioPorts(ignored);
+            } else if (!on && r.present) {  // objRadio = Nothing
+                r.present = false;
+                env_.closeRadio();
+            }
+            p.radioControl = on;
+            now(boolText(p.radioControl));
         } else {
             syntax();
         }
@@ -494,19 +502,36 @@ void CommandProcessor::process(std::string_view line) {
         }
     } else if (command == "RADIOCTRLDTR" || command == "RADIOCTRLRTS" || command == "RADIOPTTDTR" ||
                command == "RADIOPTTRTS") {
-        // Upstream re-initialises the radio's ports, which throws when there
-        // is no radio (RADIOCTRL FALSE); the port has no rig to set up.
+        // Upstream re-initialises the radio's ports (its result unused),
+        // which throws when there is no radio (RADIOCTRL FALSE); the port
+        // then only keeps the value.
         bool& value = command == "RADIOCTRLDTR"   ? r.ctrlPortDtr
                       : command == "RADIOCTRLRTS" ? r.ctrlPortRts
                       : command == "RADIOPTTDTR"  ? r.pttDtr
                                                   : r.pttRts;
-        boolSetting(value);
+        if (!hasParams) {
+            get(boolText(value));
+        } else if (isBool()) {
+            value = params == "TRUE";
+            if (r.present) {
+                std::string ignored;
+                env_.initRadioPorts(ignored);
+            }
+            now(boolText(value));
+        } else {
+            syntax();
+        }
     } else if (command == "RADIOCTRLPORT") {
         if (!hasParams) {
             get(r.ctrlPort);
         } else {
             r.ctrlPort = params;
-            now(r.ctrlPort);
+            std::string portFault;
+            // With no radio upstream throws; the port keeps the value.
+            if (!r.present || env_.initRadioPorts(portFault))
+                now(r.ctrlPort);
+            else
+                fault = "Syntax or Port Error:" + cmd;
         }
     } else if (command == "RADIOFILTERBW") {
         if (!hasParams) {
@@ -572,17 +597,26 @@ void CommandProcessor::process(std::string_view line) {
         if (!hasParams && r.present) get(std::string(supportedRadios()));
         else syntax();
     } else if (command == "RADIOPTT") {
+        // Each form re-initialises the radio's ports (result unused; with no
+        // radio upstream throws and the port only keeps the value).  A
+        // device path ("/DEV/TTYUSB0") is the port's addition for macOS and
+        // Linux, where there are no COM ports.
+        const auto setPttPort = [&](std::string port) {
+            r.pttPort = std::move(port);
+            if (r.present) {
+                std::string ignored;
+                env_.initRadioPorts(ignored);
+            }
+            now(r.pttPort);
+        };
         if (!hasParams) {
             get(r.pttPort);
         } else if (params == "CATPTT") {
-            r.pttPort = "CAT PTT";
-            now(r.pttPort);
+            setPttPort("CAT PTT");
         } else if (params == "VOX/SIGNALINK") {
-            r.pttPort = params;
-            now(r.pttPort);
-        } else if (params.starts_with("COM")) {
-            r.pttPort = params;
-            now(r.pttPort);
+            setPttPort(params);
+        } else if (params.starts_with("COM") || params.starts_with("/")) {
+            setPttPort(params);
         } else {
             syntax();
         }

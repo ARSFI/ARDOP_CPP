@@ -33,10 +33,11 @@ struct HostSettings {
     std::string versionText;     // VERSION's argument; empty: "ARDOP_CPP_<version>"
 
     /// RCB (Radio.vb rig control).  The port keeps the values and answers as
-    /// upstream does; it does not drive a rig (the hosts do CAT).
+    /// upstream does; of the rig it drives only PTT on a serial port's RTS
+    /// or DTR line (Environment::initRadioPorts), not CAT (the hosts do
+    /// CAT).  RCB.RadioControl is the Modem's Settings::radioControl.
     struct Radio {
         bool present = false;    // objRadio IsNot Nothing (RADIOCTRL TRUE creates it)
-        bool control = false;    // RCB.RadioControl
         std::string mode;        // RCB.Mode
         std::string ctrlPort;    // RCB.CtrlPort
         int ctrlPortBaud = 0;    // RCB.CtrlPortBaud
@@ -69,6 +70,12 @@ public:
     virtual bool stopCodec(std::string& /*fault*/) { return true; }
     /// CLOSE: Main.blnClosing (the application shuts down).
     virtual void close() {}
+    /// objRadio.InitRadioPorts, with the HostSettings' RCB fields: false
+    /// with `fault` set if a port will not open.
+    virtual bool initRadioPorts(std::string& /*fault*/) { return true; }
+    /// RADIOCTRL FALSE: objRadio = Nothing.  Upstream leaves its ports to
+    /// the garbage collector; the port unkeys and closes them.
+    virtual void closeRadio() {}
 };
 
 class CommandProcessor {

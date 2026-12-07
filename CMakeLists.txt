@@ -24,13 +24,14 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(ArdopCompilerOptions)
 include(ArdopVersion)
 
-# Layering: core <- protocol <- host; audio is separate and is the only
-# module that touches hardware.  Each module has its own include root so a
+# Layering: core <- protocol <- host; audio (sound cards) and rig (serial
+# PTT) are separate and are the only modules that touch hardware.  Each module has its own include root so a
 # lower module cannot include a higher one's headers.
 add_subdirectory(src/core)
 add_subdirectory(src/protocol)
 add_subdirectory(src/host)
 add_subdirectory(src/audio)
+add_subdirectory(src/rig)
 
 if(ARDOP_BUILD_APPS)
     add_subdirectory(apps/ardop-tnc)

@@ -186,7 +186,7 @@ void checkSettings(const Tnc& tnc, const Json& want) {
     CHECK(p.auxCalls == aux);
     // DisplayFreq as Double.ToString("R").
     CHECK(h.displayFreq == doctest::Approx(std::stod(want["displayFreq"].string)));
-    CHECK(h.radio.control == want["radioControl"].boolean);
+    CHECK(p.radioControl == want["radioControl"].boolean);
     CHECK(h.radio.pttPort == text(want["radioPttPort"]));
 }
 

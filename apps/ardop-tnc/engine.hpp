@@ -20,6 +20,7 @@
 #include "ardop/host/host_link.hpp"
 #include "ardop/host/tcp_server.hpp"
 #include "ardop/protocol/modem.hpp"
+#include "ardop/rig/radio_ptt.hpp"
 
 namespace ardop::tnc {
 
@@ -37,6 +38,8 @@ struct EngineOptions {
     /// MainPoll restarts the sound card after this long with no captured
     /// samples (outside OFFLINE).
     std::chrono::milliseconds noSamplesRestart{10000};
+    /// Opens the serial ports for RTS/DTR PTT; empty: the system's.
+    rig::SerialOpener serialOpener;
 };
 
 /// A line for the log: what, and the text.
@@ -61,6 +64,7 @@ public:
     [[nodiscard]] host::TcpHostServer& server() noexcept { return server_; }
     [[nodiscard]] const host::HostSettings& hostSettings() const noexcept { return options_.hostSettings; }
     [[nodiscard]] bool codecRunning() const noexcept { return codecRunning_; }
+    [[nodiscard]] const rig::RadioPtt& radio() const noexcept { return radio_; }
     /// Called each time the sound card has started (to log what opened).
     void setCodecStartedHook(std::function<void()> hook) { onCodecStarted_ = std::move(hook); }
 
@@ -72,6 +76,8 @@ private:
         explicit Playback(Engine& engine) : engine_(engine) {}
         bool play(std::span<const std::int16_t> samples) override;
         void stop() override;
+        /// Main.KeyPTT with RCB.RadioControl: objRadio.PTT.
+        void keyRadio(bool keyed) override;
         /// Feed the port; true once a frame has finished playing.
         bool pump();
 
@@ -94,6 +100,8 @@ private:
     bool startCodec(std::string& fault) override;
     bool stopCodec(std::string& fault) override;
     void close() override { running_ = false; }
+    bool initRadioPorts(std::string& fault) override;
+    void closeRadio() override { radio_.close(); }
 
     void log(std::string_view text) const {
         if (log_) log_(text);
@@ -104,6 +112,7 @@ private:
     Clock clock_;
     LogSink log_;
     std::function<void()> onCodecStarted_;
+    rig::RadioPtt radio_;  // objRadio's PTT
     host::TcpHostServer server_;
     host::HostLink link_;
     Playback playback_;

@@ -16,11 +16,12 @@ add_executable(ardop_tests
     receive_trace_tests.cpp
     frame_receiver_tests.cpp
     busy_detector_tests.cpp
+    rig_tests.cpp
     rs_decoder_tests.cpp
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)
-target_link_libraries(ardop_tests PRIVATE ardop::core ardop::protocol ardop::host ardop::channel ardop::audio ardop::options doctest::doctest)
+target_link_libraries(ardop_tests PRIVATE ardop::core ardop::protocol ardop::host ardop::channel ardop::audio ardop::rig ardop::options doctest::doctest)
 if(WIN32)
     target_link_libraries(ardop_tests PRIVATE ws2_32)  # support/tcp_client.hpp
 endif()

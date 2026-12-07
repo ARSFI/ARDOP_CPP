@@ -31,8 +31,10 @@ struct CommandLine {
 [[nodiscard]] std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args,
                                                          std::string& error);
 
-/// InitializeFromIni's part of the settings, from INI text.  Keys and
-/// defaults as ARDOP_Win 1.0.2.9 (including its "Protoco Mode").
+/// InitializeFromIni's part of the settings, from INI text, and [Radio]
+/// (radio control and the PTT port).  Keys and defaults as ARDOP_Win
+/// 1.0.2.9 (including its "Protoco Mode"); parseCommandLine applies it with
+/// no text when there is no file, for the [Radio] defaults.
 void applyIni(std::string_view text, EngineOptions& options);
 
 [[nodiscard]] std::string usage();

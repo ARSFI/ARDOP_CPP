@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <string>
@@ -12,6 +13,7 @@
 #include "ardop/audio/paced_port.hpp"
 #include "engine.hpp"
 #include "options.hpp"
+#include "support/fake_serial.hpp"
 #include "support/tcp_client.hpp"
 
 using namespace ardop;
@@ -230,6 +232,110 @@ TEST_CASE("ardop-tnc: settings from ARDOP_Win's INI file") {
     CHECK(o.tcp.port == 8520);
     CHECK(o.tcp.address == "0.0.0.0");
     CHECK(o.settings.fecMode == "4PSK.500.100");  // untouched default
+
+    // [Radio]: Radio.GetRadioSettings' keys and defaults.
+    tnc::EngineOptions r;
+    tnc::applyIni("", r);
+    CHECK_FALSE(r.settings.radioControl);
+    CHECK(r.hostSettings.radio.pttPort == "VOX/SignaLink");
+    CHECK(r.hostSettings.radio.ctrlPort == "None");
+    CHECK(r.hostSettings.radio.ctrlPortBaud == 9600);
+    CHECK(r.hostSettings.radio.ctrlPortDtr);
+    CHECK(r.hostSettings.radio.ctrlPortRts);
+    CHECK_FALSE(r.hostSettings.radio.pttRts);
+    CHECK(r.hostSettings.radio.model == "none");
+    CHECK(r.hostSettings.radio.icomAdd == "00");
+    tnc::applyIni("[Radio]\r\n"
+                  "Enable Radio Control=True\r\n"
+                  "PTT Control Port=COM7\r\n"
+                  "KeyPTT RTS=False\r\n"
+                  "KeyPTT DTR=True\r\n"
+                  "Control Baud=4800\r\n"
+                  "Icom Address= 7c \r\n",
+                  r);
+    CHECK(r.settings.radioControl);
+    CHECK(r.hostSettings.radio.pttPort == "COM7");
+    CHECK(r.hostSettings.radio.pttDtr);
+    CHECK_FALSE(r.hostSettings.radio.pttRts);
+    CHECK(r.hostSettings.radio.ctrlPortBaud == 4800);
+    CHECK(r.hostSettings.radio.icomAdd == "7C");
+}
+
+TEST_CASE("ardop-tnc: --ptt keys the radio on a serial port's line") {
+    std::string error;
+    auto c = tnc::parseCommandLine({"--ptt", "/dev/ttyUSB0"}, error);
+    REQUIRE(c);
+    CHECK(c->engine.settings.radioControl);
+    CHECK(c->engine.hostSettings.radio.pttPort == "/dev/ttyUSB0");
+    CHECK(c->engine.hostSettings.radio.pttRts);
+    CHECK_FALSE(c->engine.hostSettings.radio.pttDtr);
+    c = tnc::parseCommandLine({"--ptt", "COM4", "--ptt-line", "both"}, error);
+    REQUIRE(c);
+    CHECK(c->engine.hostSettings.radio.pttRts);
+    CHECK(c->engine.hostSettings.radio.pttDtr);
+    c = tnc::parseCommandLine({"--ptt", "COM4", "--ptt-line", "dtr"}, error);
+    REQUIRE(c);
+    CHECK_FALSE(c->engine.hostSettings.radio.pttRts);
+    CHECK(c->engine.hostSettings.radio.pttDtr);
+    CHECK_FALSE(tnc::parseCommandLine({"--ptt-line", "rts"}, error));
+    CHECK_FALSE(tnc::parseCommandLine({"--ptt", "COM4", "--ptt-line", "cts"}, error));
+    c = tnc::parseCommandLine({}, error);  // no --ptt, no INI: the host keys the radio
+    REQUIRE(c);
+    CHECK_FALSE(c->engine.settings.radioControl);
+}
+
+TEST_CASE("ardop-tnc: with radio control on, the TNC keys a serial port instead of asking the host") {
+    test::FakeSerial serial;
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    audio::PacedAudioPort audio{[&] { return t; }};
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.exitWhenHostLeaves = false;
+    o.serialOpener = serial.opener();
+    tnc::applyIni("[Radio]\nEnable Radio Control=True\nPTT Control Port=COM5\nKeyPTT RTS=True\n", o);
+    tnc::Engine engine(o, audio, [&] { return t; });
+    std::string error;
+    REQUIRE_MESSAGE(engine.start(error), error);
+    CHECK(engine.radio().pttPortOpen());  // Main_Load: InitRadioPorts
+    ScriptedHost host;
+    REQUIRE(host.cmd.connect(engine.server().commandPort()));
+    REQUIRE(host.data.connect(engine.server().dataPort()));
+    const auto run = [&](const std::function<bool()>& done, std::chrono::milliseconds limit) {
+        for (const auto end = t + limit; t < end; t += 10ms) {
+            engine.service(0ms);
+            host.drain();
+            if (done()) return true;
+        }
+        return false;
+    };
+    REQUIRE(run([&] { return engine.server().dataConnected() && engine.codecRunning(); }, 2s));
+    host.send("MYCALL W1AW");
+    host.send("SENDID");
+    REQUIRE(run([&] { return std::ranges::count(serial.events, std::string("COM5 rts=0")) >= 2; }, 10s));
+    // Codec start's insurance unkey, then the ID frame keyed and unkeyed.
+    CHECK(serial.events == std::vector<std::string>{"open COM5 9600 1 dtr=0 rts=0", "COM5 rts=0", "COM5 rts=1",
+                                                    "COM5 rts=0"});
+    CHECK(host.replies.find("PTT TRUE") == std::string::npos);
+    serial.take();
+
+    // RADIOPTT re-initialises the ports; a port that will not open still
+    // answers NOW (upstream ignores InitRadioPorts' result there), but
+    // RADIOCTRLPORT reports it.
+    serial.refuse = {"COM9"};
+    host.send("RADIOPTT COM6");
+    host.send("RADIOCTRLPORT COM9");
+    host.send("RADIOCTRL FALSE");
+    REQUIRE(run([&] { return host.saw("RADIOCTRL NOW FALSE"); }, 1s));
+    CHECK(host.saw("RADIOPTT NOW COM6"));
+    CHECK(host.saw("FAULT SYNTAX OR PORT ERROR:RADIOCTRLPORT COM9"));
+    CHECK(serial.take() == std::vector<std::string>{"close COM5", "open COM6 9600 1 dtr=0 rts=0", "close COM6"});
+    CHECK(serial.open == 0);
+    // Radio control off: PTT goes to the host again.
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT TRUE"); }, 5s));
+    CHECK(serial.events.empty());
+    engine.shutdown();
 }
 
 namespace {

@@ -23,6 +23,7 @@ Engine::Engine(EngineOptions options, audio::AudioPort& audio, Clock clock, LogS
       audio_(audio),
       clock_(clock ? std::move(clock) : Clock([] { return std::chrono::steady_clock::now(); })),
       log_(std::move(logSink)),
+      radio_(options_.serialOpener, [this](std::string_view text) { log(text); }),
       server_(options_.tcp, *this),
       link_(server_),
       playback_(*this),
@@ -41,6 +42,12 @@ bool Engine::start(std::string& error) {
     const auto now = clock_();
     nextPoll_ = now + protocol::Modem::kPollInterval;
     if (options_.codecStartDelay.count() >= 0) codecStartAt_ = now + options_.codecStartDelay;
+    // Main_Load: with radio control on, a Radio and InitRadioPorts.
+    if (modem_.settings().radioControl && !options_.hostSettings.radio.present) {
+        options_.hostSettings.radio.present = true;
+        std::string fault;
+        initRadioPorts(fault);
+    }
     return true;
 }
 
@@ -48,6 +55,7 @@ void Engine::shutdown() {
     server_.close();
     std::string fault;
     if (codecRunning_) stopCodec(fault);
+    radio_.close();  // Main_FormClosing: objRadio.CloseRadio
     running_ = false;
 }
 
@@ -61,6 +69,7 @@ void Engine::service(std::chrono::milliseconds wait) {
     server_.poll(wait);
     if (!running_) return;
     now = clock_();
+    radio_.poll(now);  // tmrPTTWatchdog
 
     // tmrStartCODEC (a failed start is tried again in 2 s, as upstream's
     // restart path does).
@@ -115,6 +124,18 @@ void Engine::hostLost() {
     if (options_.exitWhenHostLeaves) running_ = false;  // Main.blnClosing
 }
 
+bool Engine::initRadioPorts(std::string& fault) {
+    const auto& r = options_.hostSettings.radio;
+    const rig::RadioPorts ports{.ctrlPort = r.ctrlPort,
+                                .ctrlPortBaud = r.ctrlPortBaud,
+                                .ctrlPortDtr = r.ctrlPortDtr,
+                                .ctrlPortRts = r.ctrlPortRts,
+                                .pttPort = r.pttPort,
+                                .pttDtr = r.pttDtr,
+                                .pttRts = r.pttRts};
+    return radio_.initPorts(ports, fault);
+}
+
 // ---------------------------------------------------------------- codec
 
 bool Engine::startCodec(std::string& fault) {
@@ -163,6 +184,10 @@ void Engine::Playback::stop() {
     frame_.clear();
     written_ = 0;
     engine_.audio_.discardPlayback();
+}
+
+void Engine::Playback::keyRadio(bool keyed) {
+    if (engine_.options_.hostSettings.radio.present) engine_.radio_.ptt(keyed, engine_.clock_());
 }
 
 bool Engine::Playback::pump() {
