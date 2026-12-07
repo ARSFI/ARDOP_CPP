@@ -2,12 +2,23 @@
 
 namespace ardop::rig {
 
-RadioPtt::RadioPtt(SerialOpener opener, Log log)
-    : opener_(opener ? std::move(opener) : SerialOpener(openSerialPort)), log_(std::move(log)) {}
+RadioPtt::RadioPtt(SerialOpener opener, Log log, std::chrono::milliseconds backstop)
+    : opener_(opener ? std::move(opener) : SerialOpener(openSerialPort)),
+      log_(std::move(log)),
+      backstopAfter_(backstop) {}
 
-RadioPtt::~RadioPtt() { close(); }
+RadioPtt::~RadioPtt() {
+    close();
+    {
+        const std::lock_guard lock(mutex_);
+        stopping_ = true;
+    }
+    wake_.notify_all();
+    if (backstop_.joinable()) backstop_.join();
+}
 
 bool RadioPtt::initPorts(const RadioPorts& ports, std::string& error) {
+    const std::lock_guard lock(mutex_);
     ports_ = ports;
     pttSerial_.reset();
     control_.reset();
@@ -45,49 +56,102 @@ bool RadioPtt::initPorts(const RadioPorts& ports, std::string& error) {
     return true;
 }
 
-void RadioPtt::setLines(bool keyed) {
+std::string RadioPtt::setLines(bool keyed) {
     // PTTRTSDTR: the PTT port's lines, or the control port's when shared.
     SerialPort* port = ports_.pttPort != ports_.ctrlPort ? pttSerial_.get() : control_.get();
     if (!port) {
         // Upstream throws (the port was never opened).
-        if (!warnedNoPort_) log("[Radio.PTT] PTT port " + ports_.pttPort + " is not open");
+        if (warnedNoPort_) return {};
         warnedNoPort_ = true;
-        return;
+        return "[Radio.PTT] PTT port " + ports_.pttPort + " is not open";
     }
     bool ok = true;
     if (ports_.pttDtr) ok = port->setDtr(keyed) && ok;
     if (ports_.pttRts) ok = port->setRts(keyed) && ok;
-    if (!ok) log(std::string("[Radio.PTT] cannot set the PTT line ") + (keyed ? "on" : "off"));
+    if (!ok) return std::string("[Radio.PTT] cannot set the PTT line ") + (keyed ? "on" : "off");
+    return {};
 }
 
 void RadioPtt::ptt(bool keyed, TimePoint now) {
+    const std::lock_guard lock(mutex_);
+    pttLocked(keyed, now);
+}
+
+void RadioPtt::pttLocked(bool keyed, TimePoint now) {
     if (!isSerialPortName(ports_.pttPort)) return;  // VOX, or CAT/CMedia (not ported)
-    setLines(keyed);
+    if (const auto text = setLines(keyed); !text.empty()) log(text);
     keyed_ = keyed;
-    if (keyed)
+    if (keyed) {
         watchdogAt_ = now + kWatchdog;  // RetriggerPTTWatchdog
-    else
+        backstopAt_ = std::chrono::steady_clock::now() + backstopAfter_;
+        backstopSecondAt_.reset();
+        if (!backstop_.joinable()) backstop_ = std::thread([this] { backstopLoop(); });
+        wake_.notify_all();
+    } else {
         watchdogAt_.reset();
+        backstopAt_.reset();
+    }
 }
 
 void RadioPtt::poll(TimePoint now) {
-    if (watchdogAt_ && now >= *watchdogAt_) {
-        log("[Radio.tmrPTTWatchdog_Elapsed] PTT Watchdog Timer trip... Force PTT Off");
-        ptt(false, now);
-        secondUnkeyAt_ = now + kSecondUnkey;
+    std::vector<std::string> fromBackstop;
+    {
+        const std::lock_guard lock(mutex_);
+        fromBackstop.swap(backstopLog_);
+        if (watchdogAt_ && now >= *watchdogAt_) {
+            log("[Radio.tmrPTTWatchdog_Elapsed] PTT Watchdog Timer trip... Force PTT Off");
+            pttLocked(false, now);
+            secondUnkeyAt_ = now + kSecondUnkey;
+        }
+        if (secondUnkeyAt_ && now >= *secondUnkeyAt_) {
+            secondUnkeyAt_.reset();
+            pttLocked(false, now);
+        }
     }
-    if (secondUnkeyAt_ && now >= *secondUnkeyAt_) {
-        secondUnkeyAt_.reset();
-        ptt(false, now);
-    }
+    for (const auto& text : fromBackstop) log(text);
 }
 
 void RadioPtt::close() {
-    if (control_ || pttSerial_) ptt(false, TimePoint{});
+    const std::lock_guard lock(mutex_);
+    if (control_ || pttSerial_) pttLocked(false, TimePoint{});
     watchdogAt_.reset();
     secondUnkeyAt_.reset();
+    backstopAt_.reset();
+    backstopSecondAt_.reset();
     control_.reset();
     pttSerial_.reset();
+}
+
+void RadioPtt::backstopLoop() {
+    std::unique_lock lock(mutex_);
+    while (!stopping_) {
+        const auto next = backstopAt_ ? backstopAt_ : backstopSecondAt_;
+        if (!next) {
+            wake_.wait(lock);
+            continue;
+        }
+        wake_.wait_until(lock, *next);
+        const auto now = std::chrono::steady_clock::now();
+        if (backstopAt_ && now >= *backstopAt_) {
+            // The engine has not run the watchdog in time: unkey here, and
+            // again 1 s later, as tmrPTTWatchdog does.
+            backstopAt_.reset();
+            if (keyed_) {
+                if (const auto text = setLines(false); !text.empty()) backstopLog_.push_back(text);
+                keyed_ = false;
+                watchdogAt_.reset();
+                secondUnkeyAt_.reset();
+                backstopSecondAt_ = now + kSecondUnkey;
+                backstopLog_.emplace_back(
+                    "[Radio.tmrPTTWatchdog_Elapsed] PTT Watchdog Timer trip (the TNC loop was not running)... Force PTT Off");
+            }
+        } else if (!backstopAt_ && backstopSecondAt_ && now >= *backstopSecondAt_) {
+            backstopSecondAt_.reset();
+            if (!keyed_) {
+                if (const auto text = setLines(false); !text.empty()) backstopLog_.push_back(text);
+            }
+        }
+    }
 }
 
 }  // namespace ardop::rig
