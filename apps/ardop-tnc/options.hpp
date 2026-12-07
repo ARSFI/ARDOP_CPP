@@ -17,10 +17,14 @@
 
 namespace ardop::tnc {
 
+/// ARDOP_Win's settings file, beside its program.
+inline constexpr std::string_view kIniFileName = "ARDOP_Win TNC.ini";
+
 struct CommandLine {
     EngineOptions engine;
     std::string iniPath;  // empty: none
     std::string logPath;  // empty: stderr
+    std::string dataDir;  // --data-dir: "ARDOP_Win TNC.ini" (and the GUI's Logs) there
     bool nullAudio = false;    // --audio null: no sound card
     std::string audioBackend;  // --audio-backend: one miniaudio backend; empty: the first that works
     bool listDevices = false;  // --list-devices
@@ -31,7 +35,10 @@ struct CommandLine {
 /// Parse the arguments (without argv[0]).  nullopt with `error` set on a
 /// bad argument; the INI file is read when one is named.
 /// `defaultIni` (the GUI's own file) is read when --ini is not given, if
-/// it exists; a file named with --ini must exist.
+/// it exists; a file named with --ini must exist.  --data-dir <dir> makes
+/// the default "<dir>/ARDOP_Win TNC.ini" (read if it exists), as ARDOP_Win
+/// keeps its INI beside the program: the ARDOP_Win.exe launcher passes the
+/// Winlink Express install's folder.
 [[nodiscard]] std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>& args,
                                                          std::string& error, std::string_view defaultIni = {});
 

@@ -4,7 +4,10 @@
 //
 // ARDOP_Win keeps "ARDOP_Win TNC.ini" and a Logs folder beside the program;
 // here they are in the user's application data folder (an app bundle or
-// Program Files is not writable): --ini and --log still choose others.
+// Program Files is not writable), or in --data-dir's folder (the
+// ARDOP_Win.exe launcher passes the Winlink Express install's, so two
+// installs on one PC each keep their own): --ini and --log still choose
+// others.
 
 #include <QApplication>
 #include <QDir>
@@ -81,8 +84,11 @@ int main(int argc, char** argv) {
 
     std::vector<std::string_view> args(argv + 1, argv + argc);
     std::string error;
-    const QString base = dataDir();
-    const std::string defaultIni = QDir(base).filePath(QStringLiteral("ARDOP_Win TNC.ini")).toStdString();
+    const QString appData = dataDir();
+    const std::string defaultIni =
+        QDir(appData).filePath(QString::fromUtf8(ardop::tnc::kIniFileName.data(),
+                                                 static_cast<qsizetype>(ardop::tnc::kIniFileName.size())))
+            .toStdString();
     auto cl = ardop::tnc::parseCommandLine(args, error, defaultIni);
     if (!cl) {
         std::println(stderr, "ardop-gui: {}\n\n{}", error, ardop::tnc::usage());
@@ -97,6 +103,8 @@ int main(int argc, char** argv) {
         std::println("{}", ardop::versionDescription());
         return 0;
     }
+
+    const QString base = cl->dataDir.empty() ? appData : QString::fromStdString(cl->dataDir);
 
     // The window's settings: the same file the engine's settings came from.
     ardop::gui::GuiConfig config;

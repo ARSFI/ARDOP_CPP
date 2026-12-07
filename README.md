@@ -57,7 +57,9 @@ cmake --build build/gui --target ardop-gui
 format, so an existing file can be copied in) and a log a day in `Logs`,
 both in the user's application data folder (`~/Library/Application
 Support/ARDOP TNC` on macOS, `%LOCALAPPDATA%\ARDOP TNC` on Windows,
-`~/.config/ARDOP TNC` on Linux); `--ini` and `--log` choose others.
+`~/.config/ARDOP TNC` on Linux); `--data-dir <dir>` keeps both in
+`<dir>` instead (as ARDOP_Win keeps them beside its program), and `--ini`
+and `--log` choose others.
 
 `ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]` saves the window after that
 many seconds (default 5) and quits; with `ARDOP_GUI_SNAPSHOT_SETUP=1` the
@@ -75,7 +77,7 @@ for now. They are built by CI (the GUI jobs) as artifacts:
 | Platform | Package | Contents |
 |---|---|---|
 | macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.1-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
-| Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them, notices |
+| Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them; `bin/ARDOP_Win.exe` and `bin/use-ardop-cpp.ps1`, to run ardop-cpp in place of ARDOP_Win in Winlink Express ([docs/INTEROP.md](docs/INTEROP.md)); notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
 
 ```bash
@@ -102,6 +104,7 @@ of Qt); the CI packages use Qt's own binaries.
 | `apps/ardop-tnc` | Headless TNC |
 | `src/display` | The GUI's graphics and status (waterfall, spectrum, constellation, label rules) as plain canvases and text, without Qt |
 | `apps/ardop-gui` | Qt 6 GUI: ARDOP_Win's window over the same engine as ardop-tnc (M5) |
+| `apps/ardop-win-launcher` | `ARDOP_Win.exe` for a Winlink Express install: starts ardop-cpp with that install's INI and logs (Windows) |
 | `tests` | doctest unit and vector tests; `tests/vectors` is the shared corpus ([format](docs/VECTORS.md)) |
 | `tools` | `ardopwin-harness` (ARDOP_Win 1.0.2.9 run headless: makes and decodes vectors), `vectors/check_swiftardop.py`, `upstream_triage.py` |
 | `docs` | Porting log and vector format |
