@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "engine.hpp"
+#include "ini_file.hpp"
 
 namespace ardop::tnc {
 
@@ -37,6 +38,7 @@ struct CommandLine {
 /// 1.0.2.9 (including its "Protoco Mode"); parseCommandLine applies it with
 /// no text when there is no file, for the [Radio] defaults.
 void applyIni(std::string_view text, EngineOptions& options);
+void applyIni(const IniFile& ini, EngineOptions& options);
 
 [[nodiscard]] std::string usage();
 

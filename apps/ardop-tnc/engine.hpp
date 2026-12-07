@@ -25,6 +25,9 @@
 
 namespace ardop::tnc {
 
+struct Setup;  // setup.hpp
+class IniFile;
+
 struct EngineOptions {
     host::TcpHostServer::Options tcp;
     protocol::Settings settings;
@@ -72,6 +75,14 @@ public:
     [[nodiscard]] const rig::RadioPtt& radio() const noexcept { return radio_; }
     /// SendCommandToHost from the GUI (the waterfall click's TUNE).
     void sendToHost(std::string_view line) { link_.command(line); }
+    /// The setup form's values: the live settings, and what only the
+    /// window keeps from `ini` (TNCSetup.BasicSetup_Load).
+    [[nodiscard]] Setup setup(const IniFile& ini) const;
+    /// The setup form's OK (OK_Button_Click, then Main's
+    /// BasicSetupToolStripMenuItem_Click): the new settings, a sound card
+    /// restart when the devices changed or nothing has been captured for
+    /// 5 s, and the radio's ports when radio control has just been turned on.
+    void applySetup(const Setup& before, const Setup& after, std::uint16_t tcpPort);
     /// Called each time the sound card has started (to log what opened).
     void setCodecStartedHook(std::function<void()> hook) { onCodecStarted_ = std::move(hook); }
 

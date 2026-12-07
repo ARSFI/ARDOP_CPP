@@ -1,5 +1,7 @@
 #include "engine.hpp"
 
+#include "setup.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -53,6 +55,29 @@ bool Engine::start(std::string& error) {
         initRadioPorts(fault);
     }
     return true;
+}
+
+Setup Engine::setup(const IniFile& ini) const {
+    return loadSetup(modem_.settings(), options_.hostSettings, options_.tcp, ini);
+}
+
+void Engine::applySetup(const Setup& before, const Setup& after, std::uint16_t tcpPort) {
+    tnc::applySetup(after, tcpPort, modem_.settings(), options_.hostSettings, options_.tcp);
+    std::string fault;
+    if (devicesChanged(before, after) || clock_() - lastCapture_ > std::chrono::seconds(5)) {
+        if (options_.hostSettings.debugLog) log("[BasicSetupDialog] Restarting Codecs");
+        if (stopCodec(fault)) {
+            fault.clear();
+            if (!startCodec(fault)) log("[BasicSetupDialog] Failure to restart Codec after setup change. Fault: " + fault);
+        } else {
+            log("[BasicSetupDialog] Failure to stop Codec after setup change. Fault: " + fault);
+        }
+    }
+    if (modem_.settings().radioControl && !options_.hostSettings.radio.present) {
+        options_.hostSettings.radio.present = true;
+        fault.clear();
+        initRadioPorts(fault);
+    }
 }
 
 void Engine::shutdown() {

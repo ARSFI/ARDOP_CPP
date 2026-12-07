@@ -15,6 +15,7 @@
 #include "ardop/audio/wav.hpp"
 #include "engine.hpp"
 #include "options.hpp"
+#include "setup.hpp"
 #include "support/fake_serial.hpp"
 #include "support/tcp_client.hpp"
 
@@ -461,4 +462,57 @@ TEST_CASE("ardop-tnc: --write-wav records what the TNC hears and each frame it s
     REQUIRE(heard);
     CHECK(heard->samples.size() > 12000);  // a second or more of (silent) capture
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("ardop-tnc: the setup form's OK applies the settings and restarts the sound card when it should") {
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    FlakyPort port;
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.hostSettings.captureDevice = "USB AUDIO CODEC";
+    tnc::Engine e(o, port, [&] { return t; });
+    std::string error;
+    REQUIRE(e.start(error));
+    const auto run = [&](std::chrono::milliseconds span) {
+        for (const auto end = t + span; t < end; t += 10ms) e.service(0ms);
+    };
+    run(100ms);
+    REQUIRE(port.starts == 1);
+
+    // Same devices, samples flowing: DialogResult.Ignore, no restart.
+    const tnc::IniFile ini;
+    const auto before = e.setup(ini);
+    CHECK(before.captureDevice == "USB AUDIO CODEC");
+    auto after = before;
+    after.callsign = " w1aw-7 ";
+    after.arqBandwidth = "2000max ";
+    after.driveLevel = 40;
+    after.protocolMode = "ARQ";
+    after.radioControl = false;
+    e.applySetup(before, after, 8600);
+    run(100ms);
+    CHECK(port.starts == 1);
+    CHECK(e.modem().settings().callsign == "W1AW-7");
+    CHECK(e.modem().settings().arqBandwidth == "2000MAX");
+    CHECK(e.modem().settings().protocolMode == protocol::ProtocolMode::arq);
+    CHECK(e.hostSettings().driveLevel == 40);
+    CHECK(e.setup(ini).tcpPort == "8600");  // shown next time; the listener stays
+    CHECK(e.server().commandPort() != 8600);
+
+    // A new capture device: DialogResult.OK, restart with it.
+    auto changed = e.setup(ini);
+    changed.captureDevice = "BlackHole 2ch ";
+    e.applySetup(e.setup(ini), changed, 8600);
+    run(100ms);
+    CHECK(port.starts == 2);
+    CHECK(port.capture == "BlackHole 2ch");
+    CHECK(e.codecRunning());
+
+    // Nothing captured for over 5 s: restarted even with the same devices.
+    port.quiet = true;
+    run(5100ms);
+    const auto same = e.setup(ini);
+    e.applySetup(same, same, 8600);
+    CHECK(port.starts == 3);
 }

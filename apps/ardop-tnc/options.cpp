@@ -1,5 +1,7 @@
 #include "options.hpp"
 
+#include "setup.hpp"
+
 #include <cctype>
 #include <charconv>
 #include <fstream>
@@ -31,44 +33,17 @@ std::optional<int> integer(std::string_view s) {
     return v;
 }
 
-// INIFile.GetString/GetInteger for one section: key -> value.
-std::map<std::string, std::string> section(std::string_view text, std::string_view name) {
-    std::map<std::string, std::string> out;
-    bool inSection = false;
-    std::istringstream lines{std::string(text)};
-    for (std::string raw; std::getline(lines, raw);) {
-        const auto line = trim(raw);
-        if (line.empty() || line.front() == ';') continue;
-        if (line.front() == '[') {
-            inSection = line == "[" + std::string(name) + "]";
-            continue;
-        }
-        if (!inSection) continue;
-        const auto eq = line.find('=');
-        if (eq == std::string_view::npos) continue;
-        out[std::string(trim(line.substr(0, eq)))] = std::string(trim(line.substr(eq + 1)));
-    }
-    return out;
-}
-
 }  // namespace
 
-void applyIni(std::string_view text, EngineOptions& o) {
-    const auto keys = section(text, "ARDOP_Win TNC");
-    const auto str = [&](const char* key, std::string& value) {
-        if (const auto it = keys.find(key); it != keys.end()) value = it->second;
-    };
-    const auto num = [&](const char* key, int& value) {
-        if (const auto it = keys.find(key); it != keys.end())
-            if (const auto v = integer(it->second)) value = *v;
-    };
-    const auto flag = [&](const char* key, bool& value) {  // CBool("True"/"False")
-        if (const auto it = keys.find(key); it != keys.end()) {
-            const auto v = upper(it->second);
-            if (v == "TRUE") value = true;
-            else if (v == "FALSE") value = false;
-        }
-    };
+void applyIni(std::string_view text, EngineOptions& o) { applyIni(IniFile(text), o); }
+
+void applyIni(const IniFile& ini, EngineOptions& o) {
+    // InitializeFromIni: GetString/GetInteger/CBool with its defaults, which
+    // are the settings' own (an empty value counts as missing).
+    const std::string_view sec = kIniSection;
+    const auto str = [&](const char* key, std::string& value) { value = ini.getString(sec, key, value); };
+    const auto num = [&](const char* key, int& value) { value = ini.getInteger(sec, key, value); };
+    const auto flag = [&](const char* key, bool& value) { value = ini.getBoolean(sec, key, value); };
     auto& p = o.settings;
     auto& h = o.hostSettings;
     str("Callsign", p.callsign);
@@ -95,6 +70,7 @@ void applyIni(std::string_view text, EngineOptions& o) {
     num("ARQTimeout", p.arqTimeout);
     flag("SlowCPU", p.slowCpu);
     flag("EnablePingACK", p.enablePingAck);
+    // Main_Load with no command line: the host port and address.
     str("TCPIP Address", o.tcp.address);
     int port = o.tcp.port;
     num("TCPIP Port", port);
@@ -103,37 +79,21 @@ void applyIni(std::string_view text, EngineOptions& o) {
     // [Radio]: Main_Load's "Enable Radio Control", and Radio.GetRadioSettings
     // with its defaults (read here whether or not radio control is on, so a
     // later RADIOCTRL TRUE finds them; upstream reads them only then).
-    const auto radio = section(text, "Radio");
-    const auto rstr = [&](const char* key, std::string& value, const char* fallback) {
-        const auto it = radio.find(key);
-        value = it != radio.end() ? it->second : fallback;
-    };
-    const auto rnum = [&](const char* key, int& value, int fallback) {
-        const auto it = radio.find(key);
-        const auto v = it != radio.end() ? integer(it->second) : std::nullopt;
-        value = v ? *v : fallback;
-    };
-    const auto rflag = [&](const char* key, bool& value, bool fallback) {
-        const auto it = radio.find(key);
-        const auto v = it != radio.end() ? upper(it->second) : std::string();
-        value = v == "TRUE" ? true : v == "FALSE" ? false : fallback;
-    };
     auto& r = h.radio;
-    rflag("Enable Radio Control", p.radioControl, false);
-    rflag("Control DTR", r.ctrlPortDtr, true);
-    rflag("Control RTS", r.ctrlPortRts, true);
-    rstr("Mode", r.mode, "USB");
-    rstr("Model", r.model, "none");
-    rnum("Control Baud", r.ctrlPortBaud, 9600);
-    rstr("Icom Address", r.icomAdd, "00");
-    r.icomAdd = upper(trim(r.icomAdd));
-    rstr("Control Port", r.ctrlPort, "None");
-    rnum("Channel Filter Control", r.filter, 0);
-    rflag("Use Internal SC", r.internalSoundCard, false);
-    rflag("KeyPTT DTR", r.pttDtr, false);
-    rflag("KeyPTT RTS", r.pttRts, false);
-    rstr("PTT Control Port", r.pttPort, "VOX/SignaLink");
-    rnum("Antenna Select", r.ant, 0);  // sic: WriteRadioSettings writes "Ant"
+    p.radioControl = ini.getBoolean("Radio", "Enable Radio Control", false);
+    r.ctrlPortDtr = ini.getBoolean("Radio", "Control DTR", true);
+    r.ctrlPortRts = ini.getBoolean("Radio", "Control RTS", true);
+    r.mode = ini.getString("Radio", "Mode", "USB");
+    r.model = ini.getString("Radio", "Model", "none");
+    r.ctrlPortBaud = ini.getInteger("Radio", "Control Baud", 9600);
+    r.icomAdd = upper(trim(ini.getString("Radio", "Icom Address", "00")));
+    r.ctrlPort = ini.getString("Radio", "Control Port", "None");
+    r.filter = ini.getInteger("Radio", "Channel Filter Control", 0);
+    r.internalSoundCard = ini.getBoolean("Radio", "Use Internal SC", false);
+    r.pttDtr = ini.getBoolean("Radio", "KeyPTT DTR", false);
+    r.pttRts = ini.getBoolean("Radio", "KeyPTT RTS", false);
+    r.pttPort = ini.getString("Radio", "PTT Control Port", "VOX/SignaLink");
+    r.ant = ini.getInteger("Radio", "Antenna Select", 0);  // sic: WriteRadioSettings writes "Ant"
 }
 
 std::string usage() {

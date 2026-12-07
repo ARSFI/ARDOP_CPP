@@ -3,7 +3,9 @@
 add_library(ardop_tnc_engine
     engine.cpp
     engine_thread.cpp
-    options.cpp)
+    ini_file.cpp
+    options.cpp
+    setup.cpp)
 add_library(ardop::tnc_engine ALIAS ardop_tnc_engine)
 target_include_directories(ardop_tnc_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 find_package(Threads REQUIRED)
