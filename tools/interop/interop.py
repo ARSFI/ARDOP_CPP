@@ -41,6 +41,9 @@ p.add_argument("case", choices=["arq", "fec", "ping"])
 p.add_argument("--bw", default="500MAX", help="ARQBW for both sides")
 p.add_argument("--fecmode", default="4FSK.500.50S")
 p.add_argument("--timeout", type=float, default=180)
+p.add_argument("--disc-mid", action="store_true",
+               help="arq: A disconnects as soon as some of B's data has arrived, so A (the IRS) answers "
+                    "B's next data frame with DISC")
 args = p.parse_args()
 for _opt in ("cpp", "cf", "logdir", "workdir"):  # the TNCs run in their log directories
     _v = getattr(args, _opt, None)
@@ -168,9 +171,15 @@ if args.case == "arq":
     # The answering host queues its data once connected (ardopcf drops what
     # was queued before the call).
     B.senddata(b_msg)
-    ok &= wait(lambda: B.blocks(b"ARQ") == a_msg and A.blocks(b"ARQ") == b_msg, args.timeout, "data")
-    print(f"data after {time.time() - t0:.1f} s: A->B {len(B.blocks(b'ARQ'))}/{len(a_msg)} intact "
-          f"{B.blocks(b'ARQ') == a_msg}; B->A {len(A.blocks(b'ARQ'))}/{len(b_msg)} intact {A.blocks(b'ARQ') == b_msg}")
+    if args.disc_mid:
+        # B still has data queued: A's DISC goes out in place of an ACK.
+        ok &= wait(lambda: 0 < len(A.blocks(b"ARQ")) < len(b_msg), args.timeout, "B's first data")
+        print(f"B->A {len(A.blocks(b'ARQ'))}/{len(b_msg)} when A disconnects after {time.time() - t0:.1f} s")
+    else:
+        ok &= wait(lambda: B.blocks(b"ARQ") == a_msg and A.blocks(b"ARQ") == b_msg, args.timeout, "data")
+        print(f"data after {time.time() - t0:.1f} s: A->B {len(B.blocks(b'ARQ'))}/{len(a_msg)} intact "
+              f"{B.blocks(b'ARQ') == a_msg}; B->A {len(A.blocks(b'ARQ'))}/{len(b_msg)} intact "
+              f"{A.blocks(b'ARQ') == b_msg}")
     A.send("DISCONNECT")
     ok &= wait(lambda: A.saw("DISCONNECTED") and B.saw("DISCONNECTED"), 60, "DISCONNECTED")
     print(f"disconnected after {time.time() - t0:.1f} s")
@@ -207,6 +216,6 @@ for role, (proc, log) in procs.items():
             proc.wait(3)
         except subprocess.TimeoutExpired:
             proc.kill()
-print("RESULT", f"{args.a}->{args.b}", args.case, args.bw if args.case == "arq" else args.fecmode,
+print("RESULT", f"{args.a}->{args.b}", args.case + (" disc-mid" if args.disc_mid else ""), args.bw if args.case == "arq" else args.fecmode,
       "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

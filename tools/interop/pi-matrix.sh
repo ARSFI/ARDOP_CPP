@@ -22,7 +22,7 @@ run() {
     python3 "$T/interop.py" --cpp "$CPP" --cpp-args "--audio-backend alsa" --cf "$CF" "${DEV[@]}" \
         --logdir "$R/$name" "$@" > "$R/$name/host.txt" 2>&1
     tail -1 "$R/$name/host.txt" >> "$R/results.txt"
-    grep -E "^(connected|data|disconnected|FEC) " "$R/$name/host.txt" | sed 's/^/    /' >> "$R/results.txt"
+    grep -E "^(connected|data|disconnected|FEC|B->A) " "$R/$name/host.txt" | sed 's/^/    /' >> "$R/results.txt"
 }
 pat() {
     local name=$1; shift; quiet
@@ -40,7 +40,21 @@ all|arq)
         run arq-cf-cpp-$bw --a cf --b cpp arq --bw $bw --timeout 300
     done ;;&
 all|disc)
-    for i in 1 2 3; do run disc-cpp-cf-2000MAX-$i --a cpp --b cf --cf-args -w arq --bw 2000MAX --timeout 300; done ;;&
+    # Both TNCs record, for ardop-decode if the DISC goes missing.
+    for i in 1 2 3; do
+        run disc-cpp-cf-2000MAX-$i --a cpp --b cf --cf-args=-w \
+            --cpp-args="--audio-backend alsa --write-wav $R/disc-cpp-cf-2000MAX-$i/cppwav" arq --bw 2000MAX --timeout 300
+    done ;;&
+all|discmid)
+    # A disconnects while B is still sending, so A's DISC answers a data
+    # frame (the case ardopcf on macOS sometimes misses; docs/INTEROP.md).
+    for i in 1 2 3; do
+        for pair in "cpp cf" "cf cpp"; do
+            set -- $pair; n=discmid-$1-$2-2000MAX-$i
+            run $n --a $1 --b $2 --cf-args=-w --cpp-args="--audio-backend alsa --write-wav $R/$n/cppwav" \
+                arq --disc-mid --bytes 2400 --bw 2000MAX --timeout 300
+        done
+    done ;;&
 all|fec)
     for m in 4FSK.500.50S 4PSK.500.100 8PSK.1000.100 16QAM.2000.100 4FSK.200.50S; do
         run fec-cpp-cf-$m --a cpp --b cf fec --fecmode $m --bytes 400 --timeout 300

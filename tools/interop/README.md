@@ -9,9 +9,9 @@ virtual clock.
 
 | Script | What it does |
 |---|---|
-| `interop.py` | One case: `arq` (call, data both ways, disconnect), `fec` (FECSEND to the other), or `ping`. Prints `RESULT ... PASS/FAIL`. |
+| `interop.py` | One case: `arq` (call, data both ways, disconnect), `fec` (FECSEND to the other), or `ping`. Prints `RESULT ... PASS/FAIL`. `arq --disc-mid` disconnects while B is still sending, so A's DISC answers a data frame. |
 | `pat_p2p.py` | Pat A (W1AW) on TNC A dials Pat B (K1ABC) on TNC B; each has a message for the other. PASS when both arrive. |
-| `pi-matrix.sh` | The whole matrix on Linux: ARQ at 200/500/1000/2000 MAX both ways, FEC in five modes, PING, Pat for all four TNC pairings. |
+| `pi-matrix.sh` | The whole matrix on Linux: ARQ at 200/500/1000/2000 MAX both ways, disconnect repeats (`disc`, `discmid`) with both TNCs recording, FEC in five modes, PING, Pat for all four TNC pairings. `CASES=<group>` runs one group. |
 
 The host that answers queues its data after `CONNECTED` (ardopcf drops
 data queued before an incoming call), and FEC data is sent only once the
@@ -48,7 +48,7 @@ layout under `~/ardop-interop` that its header describes.
 
 `ardop-tnc --write-wav <dir>` records what the TNC hears (`rx-*.wav`, one
 per codec start) and every frame it sends (`tx-*-<n>-<frame>.wav`), at
-12 kHz; ardopcf's `-w`/`-T` do the same (`interop.py --cf-args -w`).
+12 kHz; ardopcf's `-w`/`-T` do the same (`interop.py --cf-args=-w`).
 `ardop-decode` runs any recording (any rate, first channel) through the
 receiver and prints each leader, frame type and decode:
 
