@@ -55,6 +55,7 @@ void Modem::setProtocolState(ProtocolState state) {
         (queue_.queued() > 0 || !queue_.beingSent().empty()))
         queue_.clear();
     state_ = state;
+    post(monitor::State{state_});  // lblState
     switch (state_) {
         case ProtocolState::disc:
             arqDisconnect_ = false;  // always clear the host's ARQ disconnect flag
@@ -134,12 +135,30 @@ void Modem::codecStopped() {
 // ---------------------------------------------------------------- capture
 
 void Modem::capture(std::span<const std::int16_t> block) {
+    if (monitorSink_) {  // prgReceiveLevel: the peak is tracked while playing too
+        if (const auto level = levelMeter_.block(block, soundIsPlaying())) post(monitor::ReceiveLevel{*level});
+    }
     // While playing, the capture is the station's own transmission.
     if (soundIsPlaying()) return;
     receiver_.demodulator().settings().tuningRange = settings_.tuningRange;
     receiver_.setLeaderLengthMs(settings_.leaderLength);
     receiver_.process(block, *this);
     if (state_ == ProtocolState::disc) updateBusyDetector(block);
+    if (monitorSink_) postSpectrum(block);
+}
+
+void Modem::postSpectrum(std::span<const std::int16_t> block) {
+    const auto bins = monitorSpectrum_.feed(block);
+    if (!bins) return;
+    const auto lines = core::busyTuneLines(extractArqBandwidth(settings_.arqBandwidth), settings_.tuningRange);
+    // UpdateWaterfall's tuning-line colour (after this block's busy decision).
+    using L = monitor::Spectrum::TuningLines;
+    L colour = L::busy;
+    if (settings_.busyDet == 0)
+        colour = L::detectionOff;
+    else if (state_ == ProtocolState::disc && !lastBusyStatus_)
+        colour = L::clear;
+    post(monitor::Spectrum{*bins, lines.low, lines.high, colour});
 }
 
 void Modem::updateBusyDetector(std::span<const std::int16_t> block) {
@@ -149,6 +168,7 @@ void Modem::updateBusyDetector(std::span<const std::int16_t> block) {
     const auto t = now();
     if (settings_.busyDet == 0) {  // disabled: BUSY FALSE every 10 s
         if (t - lastBusyStatusUpdate_ > 10s) {
+            post(monitor::Activity{"Busy Det Disabled"});
             host_.command("BUSY FALSE");
             lastBusyStatus_ = false;
             lastBusyStatusUpdate_ = t;
@@ -157,10 +177,13 @@ void Modem::updateBusyDetector(std::span<const std::int16_t> block) {
     }
     const auto lines = core::busyTuneLines(extractArqBandwidth(settings_.arqBandwidth), settings_.tuningRange);
     const bool busy = busy_.detect(*bins, lines, busyDetectorBandwidth(settings_.arqBandwidth), settings_.busyDet);
-    if (busy && !lastBusyStatus_)
+    if (busy && !lastBusyStatus_) {
         host_.command("BUSY TRUE");
-    else if (lastBusyStatus_ && !busy)
+        post(monitor::Busy{true});
+    } else if (lastBusyStatus_ && !busy) {
         host_.command("BUSY FALSE");
+        post(monitor::Busy{false});
+    }
     lastBusyStatus_ = busy;
 }
 
@@ -218,6 +241,7 @@ bool Modem::playSoundStream() {
     }
     soundStreamPlay_ = true;
     playbackDone_ = false;
+    post(monitor::TransmittedFrame{lastWaveName_});  // lblXmtFrame
     return true;
 }
 
@@ -264,6 +288,8 @@ void Modem::poll() {
 
     if (completePlaybackIfStopped()) {
         keyPtt(false);
+        post(monitor::TransmittedFrame{});  // clear the transmit and receive labels
+        post(monitor::ReceivedFrame{});
         if (getNextFrame()) {
             if (state_ == ProtocolState::irsToIss)  // randomise BREAK repeats: 1-2 s
                 frameRepeatInterval_ = 1000 + vb::cint(rnd_.uniform() * 1000);
@@ -338,7 +364,7 @@ void Modem::sendTimeoutElapsed() {
         if (core::isValidCallsignSyntax(connection_.localCallsign)) {
             sendFrame(modulate4Fsk(core::encodeIdFrame(connection_.localCallsign, settings_.gridSquare),
                                    connection_.calcLeader),
-                      "ID", kArqDefaultDlyMs);
+                      idFrameName(connection_.localCallsign), kArqDefaultDlyMs);
             lastFecIdSent_ = now();
         }
         host_.command("DISCONNECTED");
@@ -349,6 +375,7 @@ void Modem::sendTimeoutElapsed() {
                       kArqDefaultDlyMs, [this] {
                           frameRepeatInterval_ = computeInterFrameInterval(1500);
                           setProtocolState(ProtocolState::disc);
+                          post(monitor::Busy{false});  // mnuBusy "FALSE"
                           timeoutTriggered_ = false;
                       });
         });
@@ -363,7 +390,10 @@ void Modem::irsPendingTimeoutElapsed() {
                       .append(" @ ")
                       .append(timestampEx()));
     enbArqRpt_ = false;
-    continuations_.after(now() + 2s, [this] { setProtocolState(ProtocolState::disc); });
+    continuations_.after(now() + 2s, [this] {
+        setProtocolState(ProtocolState::disc);
+        post(monitor::Busy{false});  // mnuBusy "FALSE"
+    });
 }
 
 // tmrFinalID: the ID 5 s after a session ends.
@@ -371,7 +401,8 @@ void Modem::finalIdElapsed() {
     finalId_.stop();
     if (core::isValidCallsignSyntax(finalIdCallsign_)) {
         lastFecIdSent_ = now();
-        sendFrame(modulate4Fsk(core::encodeIdFrame(finalIdCallsign_, settings_.gridSquare), 0), "ID", 1000);
+        sendFrame(modulate4Fsk(core::encodeIdFrame(finalIdCallsign_, settings_.gridSquare), 0),
+                  idFrameName(finalIdCallsign_), 1000);
     }
 }
 

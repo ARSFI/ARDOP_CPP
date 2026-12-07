@@ -102,6 +102,7 @@ bool Modem::sendArqConnectRequest(std::string_view myCall, std::string_view targ
     repeatCount_ = 1;
     connection_.sessionId = core::generateSessionId(myCall, targetCall);  // to receive the ConAck
     pendingSessionId_ = connection_.sessionId;
+    post(monitor::Activity{"Calling " + std::string(targetCall)});
     return true;
 }
 
@@ -140,7 +141,8 @@ bool Modem::beforeDecode(int frameType) {
     return true;
 }
 
-void Modem::leaderDetected(double /*offsetHz*/, int /*snDb*/) {
+void Modem::leaderDetected(double offsetHz, int snDb) {
+    post(monitor::Leader{offsetHz, snDb});  // lblOffset
     const auto t = now();
     lastLeaderDetect_ = t;  // dttLastLeaderDetect
     // InitializeMixedSamples: PTT release to this leader.
@@ -287,6 +289,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     arqConnected_ = true;
                     pending_ = false;
                     irsPendingTimeout_.stop();
+                    post(monitor::Activity{"Connected " + connection_.remoteCallsign});  // mnuBusy
                     host_.command("CONNECTED " + connection_.remoteCallsign + " " + std::to_string(connection_.sessionBw));
                     host_.command("STATUS ARQ CONNECTION FROM " + conReqCaller_ +
                                   ": SESSION BW = " + std::to_string(connection_.sessionBw) + " HZ");
@@ -485,6 +488,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     arqConnected_ = true;
                     lastArqDataFrameAcked_ = 0;
                     pending_ = false;
+                    post(monitor::Activity{"Connected " + connection_.remoteCallsign});  // mnuBusy
                     host_.command("CONNECTED " + connection_.remoteCallsign + " " + std::to_string(connection_.sessionBw));
                     host_.command("STATUS ARQ CONNECTION ESTABLISHED WITH " + connection_.remoteCallsign +
                                   ", SESSION BW = " + std::to_string(connection_.sessionBw) + " HZ");
@@ -506,6 +510,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     if (rmtLeaderMeas_ == 0) rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
                     queue_.clear();
                     if (!arqConnected_) {
+                        post(monitor::Activity{"Connected " + connection_.remoteCallsign});  // mnuBusy
                         host_.command("CONNECTED " + connection_.remoteCallsign + " " +
                                       std::to_string(connection_.sessionBw));
                         host_.command("STATUS ARQ CONNECTION ESTABLISHED WITH " + connection_.remoteCallsign +
@@ -902,6 +907,7 @@ bool Modem::getNextArqFrame() {
             return true;
         }
         pingRepeats_ = 0;
+        post(monitor::Activity{});  // hide the "Pinging" item
         pingRepeating_ = false;
         return false;
     }

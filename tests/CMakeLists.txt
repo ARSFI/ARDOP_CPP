@@ -8,6 +8,7 @@ add_executable(ardop_tests
     arq_tests.cpp
     arq_conformance_tests.cpp
     arq_channel_tests.cpp
+    monitor_tests.cpp
     receive_trace_tests.cpp
     frame_receiver_tests.cpp
     busy_detector_tests.cpp

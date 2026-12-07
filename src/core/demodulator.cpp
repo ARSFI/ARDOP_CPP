@@ -83,6 +83,22 @@ double spectralPeakLocator(GoertzelBin below, GoertzelBin centre, GoertzelBin ab
     return 1.22 * (right - left) / (left + centreMag + right);  // 1.22 suits the Hamming window
 }
 
+// ---- Main.Update4FSKConstellation / UpdatePhaseConstellation's plot -------
+
+int Demodulator::plot4Fsk(std::span<const std::int32_t> toneMags) {
+    const int q = fsk4Quality(toneMags);
+    if (q >= 0) constellation_ = Constellation{Modulation::FSK4, {toneMags.begin(), toneMags.end()}, {}, {}, q};
+    return q;
+}
+
+int Demodulator::plotPhase(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
+                           Modulation modulation) {
+    const int q = phaseQuality(phases, mags, modulation);
+    // phaseQuality's 0 is upstream's early return, which plots nothing.
+    if (q > 0) constellation_ = Constellation{modulation, {}, {phases.begin(), phases.end()}, {mags.begin(), mags.end()}, q};
+    return q;
+}
+
 // ---- Main.Update4FSKConstellation (quality only) --------------------------
 
 int fsk4Quality(std::span<const std::int32_t> toneMags) noexcept {
@@ -605,7 +621,7 @@ int Demodulator::acquireFrameType(const FrameTypeContext& context, double offset
     if (static_cast<std::int64_t>(filtered_.size()) - mfsReadPtr_ < 240 * 10) return -2;
     std::array<std::int32_t, 40> toneMags{};
     if (!demodFrameType4Fsk(mfsReadPtr_, toneMags)) {
-        if (const int q = fsk4Quality(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
+        if (const int q = plot4Fsk(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
         mfsReadPtr_ += 240 * 10;
         return -1;
     }
@@ -618,7 +634,7 @@ int Demodulator::acquireFrameType(const FrameTypeContext& context, double offset
     }
     const int type = decision.frameType;
     if (type >= 0 && isShortControlFrame(static_cast<std::uint8_t>(type))) {
-        if (const int q = fsk4Quality(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
+        if (const int q = plot4Fsk(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
     }
     mfsReadPtr_ += 240 * 10;
     return type;

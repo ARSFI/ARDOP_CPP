@@ -360,7 +360,7 @@ Demodulator::PhaseSymbols Demodulator::demodPhaseFrame(const FrameParameters& in
         }
         carFreq -= 200;
     }
-    quality = phaseQuality(s.phases, s.mags, info.modulation);
+    quality = plotPhase(s.phases, s.mags, info.modulation);
     return s;
 }
 

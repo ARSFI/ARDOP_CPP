@@ -350,7 +350,7 @@ TEST_CASE("Modem ARQ timeouts and the final ID") {
         CHECK_FALSE(peer.sendTimeoutRunning());
         rig.run(1200ms);  // > 120 s: PollARQTimeout starts the 100 ms send timeout
         CHECK(rig.host.take() == std::vector<std::string>{"DISCONNECTED"});
-        CHECK(m.lastWaveName() == "ID");
+        CHECK(m.lastWaveName() == "IDFrame_W1AW [FN31]");  // Encode4FSKIDFrame's strLastWavStream
         // The ID goes out 100 ms later; the DISC waits 2 s and for the ID to end.
         rig.run(200ms);
         REQUIRE(rig.radio.played.size() == 1);

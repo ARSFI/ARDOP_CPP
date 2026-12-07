@@ -122,6 +122,7 @@ bool Modem::getNextFecFrame() {
             fecFramesSent_ = 0;
             pingRepeats_ = 0;
             keyPtt(false);
+            post(monitor::Activity{});  // hide the "Pinging" item
             pingRepeating_ = false;
             return false;
         }
@@ -203,6 +204,7 @@ bool Modem::sendPing(std::string_view myCall, std::string_view targetCall, int r
     repeatCount_ = 1;
     pingRepeats_ = repeats;
     pingRepeating_ = true;
+    post(monitor::Activity{"Pinging " + std::string(targetCall)});
     return true;
 }
 
@@ -223,6 +225,14 @@ core::FrameTypeContext Modem::frameTypeContext() {
 core::DecodeContext Modem::decodeContext() { return {state_ == ProtocolState::disc, listen_}; }
 
 void Modem::frameTypeDetected(int frameType) {
+    if (monitorSink_) {
+        postConstellation();  // Acquire4FSKFrameType's Update4FSKConstellation
+        if (frameType == -1)
+            post(monitor::ReceivedFrame{});  // poor decode: clear lblRcvFrame
+        else if (frameType >= 0 && !core::isShortControlFrame(static_cast<std::uint8_t>(frameType)))
+            post(monitor::ReceivedFrame{monitor::ReceivedFrame::Frame{
+                std::string(core::frameName(static_cast<std::uint8_t>(frameType))), monitor::ReceivedFrame::Phase::receiving}});
+    }
     if ((frameType > 0x30 && frameType < 0x39) || frameType == 0x3E)
         host_.command("PENDING");  // early notice to stop scanners on ConReq or Ping
     if (frameType >= 0 && settings_.protocolMode == ProtocolMode::fec &&
@@ -230,7 +240,40 @@ void Modem::frameTypeDetected(int frameType) {
         setProtocolState(ProtocolState::fecRcv);
 }
 
+void Modem::postConstellation() {
+    if (auto c = receiver_.demodulator().takeConstellation()) post(monitor::Quality{std::move(*c)});
+}
+
+std::string Modem::receivedLabel(int frameType, const core::DecodedFrame& frame) const {
+    const auto t = static_cast<std::uint8_t>(frameType);
+    const std::string name(core::frameName(t));
+    if (t <= 0x1F || t >= 0xE0) return name + "_Q" + std::to_string(38 + 2 * (t & 0x1F));  // DecodeACKNAK's tag
+    if (core::isShortControlFrame(t)) return name;
+    if (t >= 0x39 && t <= 0x3C) return frame.timingMs >= 0 ? name + "_" + std::to_string(frame.timingMs) + " ms" : name;
+    if (t == 0x30) return frame.callId.empty() ? name : name + "_" + frame.callId + " " + frame.gridSquare;
+    if (t >= 0x31 && t <= 0x38) return name + " " + frame.caller + ">" + frame.target;
+    if (t == 0x3D) {  // decoded only in DISC; otherwise the label stays empty
+        if (state_ != ProtocolState::disc) return {};
+        if (!frame.ok) return name + " Q=" + std::to_string(frame.quality);
+        return name + (frame.snDb > 20 ? std::string("_S:N> 20db") : "_S:N= " + std::to_string(frame.snDb) + "db") +
+               " Q= " + std::to_string(frame.quality);
+    }
+    if (t == 0x3E) {  // decoded only in DISC with LISTEN on
+        if (state_ != ProtocolState::disc || !listen_) return {};
+        if (!frame.ok) return name + " Q=" + std::to_string(frame.quality);
+        return name + "_" + frame.caller + ">" + frame.target + " S:N=" + std::to_string(frame.snDb) +
+               " Q=" + std::to_string(frame.quality);
+    }
+    return name;
+}
+
 void Modem::frameReceived(int frameType, const core::DecodedFrame& frame) {
+    if (monitorSink_) {  // DecodeFrame: the plot while demodulating, then lblRcvFrame
+        postConstellation();
+        post(monitor::ReceivedFrame{monitor::ReceivedFrame::Frame{
+            receivedLabel(frameType, frame),
+            frame.ok ? monitor::ReceivedFrame::Phase::decoded : monitor::ReceivedFrame::Phase::failed}});
+    }
     // DecodeFrame's PingAck case (decoded only in DISC): to the host within
     // 5 s of the last PING repeat.  Upstream compares local Now with a UTC
     // time, so the window depends on the time zone; this is its UTC

@@ -198,7 +198,7 @@ bool Demodulator::demodDecode4FskData(std::uint8_t frameType, std::vector<std::u
         else
             allPass = false;
     }
-    if (const int q = fsk4Quality(allMags); q >= 0) quality = q;
+    if (const int q = plot4Fsk(allMags); q >= 0) quality = q;
     if (!allPass) return false;
     data = std::move(joined);
     return true;
@@ -232,7 +232,7 @@ bool Demodulator::decode4Fsk600Data(std::uint8_t frameType, std::vector<std::uin
                 m.pass = static_cast<std::uint8_t>(m.pass | mask);
         }
     }
-    if (const int q = fsk4Quality(mags); q >= 0) quality = q;
+    if (const int q = plot4Fsk(mags); q >= 0) quality = q;
     if (m.pass == 0x80 && !split) {
         data = m.blocks[0];
         return true;
@@ -257,7 +257,7 @@ bool Demodulator::decodeCallsignFrame(std::uint8_t frameType, std::vector<std::i
     std::vector<std::uint8_t> raw;
     if (!demod1Car4Fsk(mfsReadPtr_, info->baud, 1500, (info->dataLength + info->rsLength) * 4, raw, toneMags))
         return false;
-    if (const int q = fsk4Quality(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
+    if (const int q = plot4Fsk(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
     ReedSolomon8 rs;
     rs.setMaxCorrections(info->rsLength / 2);
     const auto decoded = rs.decode(raw);
@@ -285,7 +285,7 @@ bool Demodulator::decodeConAck(std::uint8_t frameType, int& timingMs) {
     std::vector<std::int32_t> mags;
     if (!demod1Car4Fsk(mfsReadPtr_, info->baud, 1500, (info->dataLength + info->rsLength) * 4, raw, mags))
         return false;
-    if (const int q = fsk4Quality(mags); q >= 0) lastRcvdFrameQuality_ = q;
+    if (const int q = plot4Fsk(mags); q >= 0) lastRcvdFrameQuality_ = q;
     if (raw.size() < 3) return false;
     if (raw[0] == raw[1] || raw[0] == raw[2])
         timingMs = 10 * raw[0];
@@ -305,7 +305,7 @@ bool Demodulator::decodePingAck(std::uint8_t frameType, int& snDb, int& quality)
     std::vector<std::int32_t> mags;
     if (!demod1Car4Fsk(mfsReadPtr_, info->baud, 1500, (info->dataLength + info->rsLength) * 4, raw, mags))
         return false;
-    if (const int q = fsk4Quality(mags); q >= 0) lastRcvdFrameQuality_ = q;
+    if (const int q = plot4Fsk(mags); q >= 0) lastRcvdFrameQuality_ = q;
     if (raw.size() < 3) return false;
     std::uint8_t b = 0;
     if (raw[0] == raw[1] || raw[0] == raw[2])

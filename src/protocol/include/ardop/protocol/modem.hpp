@@ -32,6 +32,7 @@
 #include "ardop/core/modulator.hpp"
 #include "ardop/core/vb_random.hpp"
 #include "ardop/protocol/host_sink.hpp"
+#include "ardop/protocol/monitor.hpp"
 #include "ardop/protocol/outbound_queue.hpp"
 #include "ardop/protocol/poll_timer.hpp"
 #include "ardop/protocol/protocol_state.hpp"
@@ -171,6 +172,12 @@ public:
     /// When PTT was last released (dttStartRTMeasure).
     [[nodiscard]] TimePoint pttReleasedAt() const noexcept { return startRtMeasure_; }
 
+    /// The monitor feed (monitor.hpp): what ARDOP_Win's main window shows,
+    /// posted where upstream queues it on queTNCStatus.  With no sink the
+    /// feed costs nothing.
+    using MonitorSink = std::function<void(const monitor::Event&)>;
+    void setMonitorSink(MonitorSink sink) { monitorSink_ = std::move(sink); }
+
     /// Called with each frame given to sendFrame (the samples, the name and
     /// the delay), when it is given: the conformance tests compare these
     /// with what ARDOP_Win passed to its SendFrame.
@@ -243,6 +250,17 @@ private:
     /// until then.
     void whenSilent(std::function<void()> fn);
 
+    // Monitor feed.
+    void post(monitor::Event event) const {
+        if (monitorSink_) monitorSink_(event);
+    }
+    /// lblQuality and ConstellationPlot, if the demodulator plotted one.
+    void postConstellation();
+    /// DecodeFrame's lblRcvFrame text.
+    [[nodiscard]] std::string receivedLabel(int frameType, const core::DecodedFrame& frame) const;
+    /// UpdateWaterfall / UpdateSpectrum: one line per 1024 captured samples.
+    void postSpectrum(std::span<const std::int16_t> block);
+
     /// Main.UpdateBusyDetector (graphics disabled): BUSY TRUE/FALSE in DISC.
     void updateBusyDetector(std::span<const std::int16_t> block);
     /// GetNextFrame: whether MainPoll should repeat the frame just played.
@@ -277,6 +295,9 @@ private:
     Clock clock_;
     WallClock wallClock_;
     FrameObserver frameObserver_;
+    MonitorSink monitorSink_;
+    monitor::LevelMeter levelMeter_;
+    core::BusySpectrum monitorSpectrum_;  // the waterfall's FFT, apart from the busy detector's
     core::Modulator modulator_;
     core::FrameReceiver receiver_;
     core::BusyDetector busy_;

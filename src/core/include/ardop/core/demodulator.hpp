@@ -16,8 +16,10 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ardop/core/frame_info.hpp"
@@ -122,6 +124,16 @@ struct DecodedFrame {
 /// magnitudes.  Leaves `snDb` unchanged for any other length.
 void compute4FskSn(std::span<const std::int32_t> toneMags, int& snDb);
 
+/// What Main.Update4FSKConstellation / UpdatePhaseConstellation plot (and
+/// post with lblQuality): the symbols of the frame just demodulated and
+/// the quality computed from them.
+struct Constellation {
+    Modulation modulation = Modulation::FSK4;
+    std::vector<std::int32_t> toneMags;      // 4FSK: 4 magnitudes per symbol
+    std::vector<std::int16_t> phases, mags;  // PSK/16QAM: milliradians, magnitudes (element 0 the reference)
+    int quality = 0;
+};
+
 class Demodulator {
 public:
     using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -175,6 +187,9 @@ public:
     [[nodiscard]] int lastReceivedFrameQuality() const noexcept { return lastRcvdFrameQuality_; }
     [[nodiscard]] int remoteLeaderMeasureMs() const noexcept { return rmtLeaderMeasureMs_; }
     [[nodiscard]] bool leaderDetected() const noexcept { return leaderDetected_; }
+    /// The constellation upstream would have plotted since the last call,
+    /// if any (the monitor feed's lblQuality and ConstellationPlot).
+    std::optional<Constellation> takeConstellation() noexcept { return std::exchange(constellation_, std::nullopt); }
     /// Sets what the last frame left behind (quality, leader received,
     /// remote leader measured), for tests that feed the protocol decoded
     /// frames without audio.
@@ -193,6 +208,10 @@ private:
     int envelopeCorrelator();
     bool demodFrameType4Fsk(int ptr, std::array<std::int32_t, 40>& toneMags) const;
     void advanceAfterMiss(int& ptr) const { ptr += settings_.slowCpu ? 480 : 240; }
+    // fsk4Quality / phaseQuality, keeping the symbols for the monitor where
+    // upstream plots them (not on its early returns).
+    int plot4Fsk(std::span<const std::int32_t> toneMags);
+    int plotPhase(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags, Modulation modulation);
 
     // 4FSK bodies (demodulator_fsk.cpp).
     bool demod1Car4Fsk(int ptr, int baud, int centerFreq, int numSymbols, std::vector<std::uint8_t>& data,
@@ -237,6 +256,7 @@ private:
     int leaderRcvdMs_ = 1000;
     int lastRcvdFrameQuality_ = 0;
     int rmtLeaderMeasureMs_ = 0;
+    std::optional<Constellation> constellation_;
     bool leaderDetected_ = false;
     double ncoPhase_ = 0;  // never reset
     TimePoint lastGoodFrameTypeDecode_;
