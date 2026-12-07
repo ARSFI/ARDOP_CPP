@@ -122,6 +122,12 @@ public:
     bool startFec(std::span<const std::uint8_t> data, std::string_view mode, int repeats, bool sendId);
     /// Abort (FECSEND FALSE, ABORT): takes effect when the current frame ends.
     void abort();
+    /// Not upstream (review 2026-12-07 I4): ABORT's dirty disconnect at
+    /// once, in any state, for a TNC whose host has gone: nothing pending or
+    /// repeating, the outbound queue purged, DISC.  Unlike abort() it leaves
+    /// no ABORT flag behind to end the next call.  A frame already playing
+    /// finishes.
+    void abortNow();
     /// Main.SendID (SENDID): the ID frame, optionally with CW ID, played at
     /// once if nothing is playing.  The host also gets it as IDF data.
     void sendId(bool withCwId);

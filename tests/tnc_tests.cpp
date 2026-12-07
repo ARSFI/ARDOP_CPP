@@ -135,6 +135,51 @@ TEST_CASE("ardop-tnc: two TNCs on loopback audio, driven over TCP: connect, send
     CHECK(bench.t - (protocol::TimePoint{} + 24h) < 60s);  // about 26 s of air time
 }
 
+// Review 2026-12-07 I4 (not upstream: ARDOP_Win exits when the host goes).
+// With --keep-listening, a TNC whose host has gone ends the session at once
+// rather than ACKing data no one receives, and answers no calls until a
+// host connects again; LISTEN then comes back as it was.
+TEST_CASE("ardop-tnc: --keep-listening without a host ends the session and stops answering calls") {
+    Bench bench;
+    auto& hA = bench.hostA;
+    auto& hB = bench.hostB;
+    hA.send("MYCALL W1AW");
+    hA.send("PROTOCOLMODE ARQ");
+    hB.send("MYCALL K1ABC");
+    hB.send("PROTOCOLMODE ARQ");
+    REQUIRE(bench.runUntil([&] { return hA.saw("PROTOCOLMODE NOW ARQ") && hB.saw("PROTOCOLMODE NOW ARQ"); }, 1s));
+    hA.sendData(std::string(4000, 'x'));
+    hA.send("ARQCALL K1ABC 5");
+    REQUIRE(bench.runUntil([&] { return hB.saw("CONNECTED W1AW 500") && !hB.arqData().empty(); }, 60s));
+    REQUIRE(bench.b.modem().protocolState() == protocol::ProtocolState::irs);
+
+    // B's host dies mid-transfer.
+    hB.cmd.close();
+    hB.data.close();
+    REQUIRE(bench.runUntil([&] { return bench.b.modem().protocolState() == protocol::ProtocolState::disc; }, 2s));
+    CHECK_FALSE(bench.b.modem().listen());
+    CHECK(bench.b.modem().outbound().queued() == 0);
+    // A gets no more ACKs and gives the session up.
+    REQUIRE(bench.runUntil([&] { return bench.a.modem().protocolState() == protocol::ProtocolState::disc; }, 200s));
+
+    // A new call is not answered while B has no host.
+    hA.replies.clear();
+    hA.send("ARQCALL K1ABC 3");
+    REQUIRE(bench.runUntil([&] { return hA.saw("NEWSTATE DISC") || hA.saw("CONNECTED K1ABC 500"); }, 60s));
+    CHECK_FALSE(hA.saw("CONNECTED K1ABC 500"));
+    CHECK(bench.b.modem().protocolState() == protocol::ProtocolState::disc);
+
+    // The next host gets LISTEN back as it was.
+    REQUIRE(hB.cmd.connect(bench.b.server().commandPort()));
+    REQUIRE(bench.runUntil([&] { return bench.b.modem().listen(); }, 1s));
+    // ... and its first call is answered and stays up (no ABORT left set).
+    hA.replies.clear();
+    hA.send("ARQCALL K1ABC 5");
+    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 500"); }, 60s));
+    bench.runUntil([] { return false; }, 5s);
+    CHECK(bench.b.modem().connected());
+}
+
 TEST_CASE("ardop-tnc: CLOSE ends the TNC; the codec starts on time or on CODEC TRUE") {
     protocol::TimePoint t = protocol::TimePoint{} + 24h;
     audio::PacedAudioPort port([&] { return t; });

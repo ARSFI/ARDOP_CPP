@@ -34,7 +34,8 @@ struct EngineOptions {
     protocol::Settings settings;
     host::HostSettings hostSettings;
     /// Upstream exits when the host closes its command connection.  Off:
-    /// keep listening for the next host (as ardopcf does).
+    /// stay up for the next host (as ardopcf does), with any session ended
+    /// and LISTEN off until a host connects again (review 2026-12-07 I4).
     bool exitWhenHostLeaves = true;
     /// tmrStartCODEC: start the sound card this long after launch unless
     /// the host has (2 s with no command line, 10 s when a host launched
@@ -158,6 +159,9 @@ private:
     std::optional<protocol::TimePoint> codecStartAt_;  // tmrStartCODEC
     protocol::TimePoint lastCapture_{};                // dttLastSoundCardSample
     bool running_ = true;
+    /// LISTEN as it was when the host left (exitWhenHostLeaves off): put
+    /// back when the next host connects.
+    std::optional<bool> listenForNextHost_;
     bool codecRunning_ = false;
     std::vector<std::int16_t> captureBuffer_;
     audio::WavWriter rxWav_;

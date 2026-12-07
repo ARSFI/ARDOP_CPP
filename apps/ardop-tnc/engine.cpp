@@ -175,11 +175,29 @@ void Engine::commandLine(std::string_view line) {
 
 void Engine::dataBlock(std::span<const std::uint8_t> block) { modem_.outbound().add(block); }
 
-void Engine::hostConnected() { log("Host connected"); }
+void Engine::hostConnected() {
+    log("Host connected");
+    if (listenForNextHost_) {
+        modem_.setListen(*listenForNextHost_);
+        listenForNextHost_.reset();
+    }
+}
 
 void Engine::hostLost() {
     log("Host closed the command connection");
-    if (options_.exitWhenHostLeaves) running_ = false;  // Main.blnClosing
+    if (options_.exitWhenHostLeaves) {
+        running_ = false;  // Main.blnClosing
+        return;
+    }
+    // Not upstream (review 2026-12-07 I4): ARDOP_Win exits, which ends any
+    // session by silence.  Staying up, the TNC must not go on ACKing data
+    // no one receives, sending what a dead host queued, or answering calls
+    // for no one: end the session at once (ABORT), purge the queue, and
+    // stop listening until the next host connects.
+    if (!listenForNextHost_) listenForNextHost_ = modem_.listen();
+    modem_.abortNow();
+    modem_.setListen(false);
+    log("No host: any session ended, LISTEN off until a host connects");
 }
 
 bool Engine::initRadioPorts(std::string& fault) {
