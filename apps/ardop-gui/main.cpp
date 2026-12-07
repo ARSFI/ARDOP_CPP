@@ -15,7 +15,6 @@
 #include <QTimer>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <memory>
@@ -170,17 +169,17 @@ int main(int argc, char** argv) {
     // saves the window after that long (default 5 s) and closes it; with
     // ARDOP_GUI_SNAPSHOT_SETUP set, the setup form opens after 1 s and is
     // saved too, as <file>-setup.png, then abandoned.
-    if (const char* snapshot = std::getenv("ARDOP_GUI_SNAPSHOT")) {
-        QString path = QString::fromLocal8Bit(snapshot);
+    if (qEnvironmentVariableIsSet("ARDOP_GUI_SNAPSHOT")) {
+        QString path = qEnvironmentVariable("ARDOP_GUI_SNAPSHOT");
         int seconds = 5;
         if (const auto colon = path.lastIndexOf(':'); colon > 0 && path.mid(colon + 1).toInt() > 0) {
             seconds = path.mid(colon + 1).toInt();
             path.truncate(colon);
         }
-        if (std::getenv("ARDOP_GUI_SNAPSHOT_SETUP") != nullptr)
+        if (qEnvironmentVariableIsSet("ARDOP_GUI_SNAPSHOT_SETUP"))
             QTimer::singleShot(1000, &window, [&window] { window.openSetup(); });
         // ARDOP_GUI_A11Y_DUMP=<file.txt> writes the accessibility tree too.
-        const QString treePath = QString::fromLocal8Bit(std::getenv("ARDOP_GUI_A11Y_DUMP"));
+        const QString treePath = qEnvironmentVariable("ARDOP_GUI_A11Y_DUMP");
         QTimer::singleShot(seconds * 1000, &window, [&window, path, treePath] {
             QString tree;
             if (auto* dialog = QApplication::activeModalWidget()) {
