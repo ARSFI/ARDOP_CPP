@@ -20,6 +20,7 @@
 
 #include "ardop/core/demodulator.hpp"
 #include "ardop/core/frame_info.hpp"
+#include "ardop/core/frame_receiver.hpp"
 #include "ardop/core/modulator.hpp"
 #include "support/json.hpp"
 #include "support/sha256.hpp"
@@ -63,136 +64,84 @@ Event makeEvent(int block, std::string name) {
     return e;
 }
 
-// Trace.vb's TraceSamples, with the frame body left undecoded.
+// Records what Trace.vb's TraceSamples records, from FrameReceiver's hooks.
+class TraceListener final : public FrameReceiver::Listener {
+public:
+    explicit TraceListener(const FrameReceiver& receiver) : rx_(receiver) {}
+    int block = 0;
+    std::vector<Event> events;
+
+    void leaderDetected(double offsetHz, int snDb) override {
+        Event e = makeEvent(block, "leader");
+        e.rptr = rx_.readPointer();
+        e.offset = offsetHz;
+        e.snDb = snDb;
+        events.push_back(e);
+    }
+    void symbolSync(bool found) override {
+        Event e = withFiltered("symbolSync");
+        e.ok = found;
+        events.push_back(e);
+    }
+    void frameSync() override {
+        Event e = withFiltered("frameSync");
+        e.leaderRcvdMs = demod().leaderReceivedMs();
+        events.push_back(e);
+    }
+    void frameSyncTimeout() override {
+        Event e = makeEvent(block, "frameSyncTimeout");
+        e.mfsReadPtr = demod().mfsReadPtr();
+        events.push_back(e);
+    }
+    void frameTypeDetected(int frameType) override {
+        Event e = withFiltered("frameType");
+        e.frameType = frameType;
+        e.quality = demod().lastReceivedFrameQuality();
+        events.push_back(e);
+    }
+    bool beforeDecode(int frameType) override {
+        Event e = withFiltered("decode");
+        e.frameType = frameType;
+        events.push_back(e);
+        return true;
+    }
+    void frameReceived(int, const DecodedFrame& frame) override {
+        auto& e = events.back();
+        e.ok = frame.ok;
+        e.dataHex = ardop::test::toHex(frame.data);
+        e.quality = demod().lastReceivedFrameQuality();
+    }
+
+private:
+    const Demodulator& demod() const { return rx_.demodulator(); }
+    Event withFiltered(const char* name) const {
+        Event e = makeEvent(block, name);
+        e.mfsReadPtr = demod().mfsReadPtr();
+        e.filteredLength = static_cast<int>(demod().filteredMixedSamples().size());
+        e.filteredSha = ardop::test::sha256Hex(std::span(demod().filteredMixedSamples()));
+        return e;
+    }
+    const FrameReceiver& rx_;
+};
+
+// Trace.vb's TraceSamples: the WAV with 0.5 s of silence before and 1 s
+// after, in 1024-sample blocks, through FrameReceiver as an unconnected FEC
+// receiver.
 std::vector<Event> replay(const std::vector<std::int16_t>& wav, int leaderMs) {
     const Modulator modulator;
     const auto frozen = std::chrono::steady_clock::time_point{} + std::chrono::hours(24);
-    Demodulator demod(modulator.leaderTemplate(), ReceiveSettings{}, [frozen] { return frozen; });
-    const FrameTypeContext context;  // FEC, DISC: session ID 0xFF
+    FrameReceiver receiver(Demodulator(modulator.leaderTemplate(), ReceiveSettings{}, [frozen] { return frozen; }),
+                           leaderMs);
+    TraceListener listener(receiver);
 
-    std::vector<std::int32_t> padded(6000, 0);
+    std::vector<std::int16_t> padded(6000, 0);
     padded.insert(padded.end(), wav.begin(), wav.end());
     padded.resize(padded.size() + 12000, 0);
-
-    enum class State { SearchingForLeader, AcquireSymbolSync, AcquireFrameSync, AcquireFrameType, AcquireFrame };
-    State state = State::SearchingForLeader;
-    std::vector<std::int32_t> rcvd;
-    int rptr = 0;
-    double offsetHz = 0;
-    int sn = 0;
-    int frameType = -1;
-    int samplesToComplete = 0;
-    std::vector<Event> events;
-
-    const auto discard = [&] {
-        rcvd.erase(rcvd.begin(), rcvd.begin() + std::min<std::ptrdiff_t>(rptr, static_cast<std::ptrdiff_t>(rcvd.size())));
-        rptr = 0;
-    };
-    const auto filtered = [&] { return ardop::test::sha256Hex(std::span(demod.filteredMixedSamples())); };
-    const auto filteredLength = [&] { return static_cast<int>(demod.filteredMixedSamples().size()); };
-
-    int block = 0;
-    for (std::size_t start = 0; start < padded.size(); start += 1024, ++block) {
+    for (std::size_t start = 0; start < padded.size(); start += 1024, ++listener.block) {
         const std::size_t n = std::min<std::size_t>(1024, padded.size() - start);
-        for (std::size_t i = 0; i < n; ++i) rcvd.push_back(std::clamp(padded[start + i], -32768, 32767));
-        do {
-            if (state == State::SearchingForLeader) {
-                while (state == State::SearchingForLeader && rptr + 1200 <= static_cast<int>(rcvd.size())) {
-                    if (demod.searchForLeader(rcvd, rptr, offsetHz, sn)) {
-                        Event e = makeEvent(block, "leader");
-                        e.rptr = rptr;
-                        e.offset = offsetHz;
-                        e.snDb = sn;
-                        events.push_back(e);
-                        demod.initializeMixedSamples();
-                        state = State::AcquireSymbolSync;
-                    }
-                }
-                if (state == State::SearchingForLeader) {
-                    discard();
-                    break;
-                }
-            }
-            if (state == State::AcquireSymbolSync) {
-                demod.mixNcoFilter(rcvd, rptr, offsetHz);
-                if (filteredLength() - demod.mfsReadPtr() > 720) {
-                    const bool ok = demod.acquireSymbolFraming();
-                    Event e = makeEvent(block, "symbolSync");
-                    e.ok = ok;
-                    e.mfsReadPtr = demod.mfsReadPtr();
-                    e.filteredLength = filteredLength();
-                    e.filteredSha = filtered();
-                    events.push_back(e);
-                    if (ok) {
-                        state = State::AcquireFrameSync;
-                    } else {
-                        discard();
-                        demod.clearAllMixedSamples();
-                        state = State::SearchingForLeader;
-                        break;
-                    }
-                }
-            }
-            if (state == State::AcquireFrameSync) {
-                demod.mixNcoFilter(rcvd, rptr, offsetHz);
-                if (demod.acquireFrameSync()) {
-                    Event e = makeEvent(block, "frameSync");
-                    e.mfsReadPtr = demod.mfsReadPtr();
-                    e.leaderRcvdMs = demod.leaderReceivedMs();
-                    e.filteredLength = filteredLength();
-                    e.filteredSha = filtered();
-                    events.push_back(e);
-                    state = State::AcquireFrameType;
-                } else if (demod.mfsReadPtr() > 24 * leaderMs) {
-                    Event e = makeEvent(block, "frameSyncTimeout");
-                    e.mfsReadPtr = demod.mfsReadPtr();
-                    events.push_back(e);
-                    discard();
-                    demod.clearAllMixedSamples();
-                    state = State::SearchingForLeader;
-                }
-            }
-            if (state == State::AcquireFrameType) {
-                demod.mixNcoFilter(rcvd, rptr, offsetHz);
-                frameType = demod.acquireFrameType(context, offsetHz);
-                if (frameType == -2) break;
-                Event e = makeEvent(block, "frameType");
-                e.frameType = frameType;
-                e.mfsReadPtr = demod.mfsReadPtr();
-                e.filteredLength = filteredLength();
-                e.filteredSha = filtered();
-                e.quality = demod.lastReceivedFrameQuality();
-                events.push_back(e);
-                if (frameType == -1) {
-                    state = State::SearchingForLeader;
-                    demod.clearAllMixedSamples();
-                    discard();
-                } else {
-                    samplesToComplete = ardop::core::samplesToComplete(static_cast<std::uint8_t>(frameType));
-                    state = State::AcquireFrame;
-                }
-            }
-            if (state == State::AcquireFrame) {
-                demod.mixNcoFilter(rcvd, rptr, offsetHz);
-                if (filteredLength() - demod.mfsReadPtr() >= samplesToComplete + 240) {
-                    Event e = makeEvent(block, "decode");
-                    e.mfsReadPtr = demod.mfsReadPtr();
-                    e.filteredLength = filteredLength();
-                    e.filteredSha = filtered();
-                    e.frameType = frameType;
-                    const auto decoded = demod.decodeFrame(frameType, DecodeContext{});
-                    e.ok = decoded.ok;
-                    e.dataHex = ardop::test::toHex(decoded.data);
-                    e.quality = demod.lastReceivedFrameQuality();
-                    events.push_back(e);
-                    state = State::SearchingForLeader;
-                    demod.clearAllMixedSamples();
-                    discard();
-                }
-            }
-        } while (false);
+        receiver.process(std::span(padded).subspan(start, n), listener);
     }
-    return events;
+    return listener.events;
 }
 
 }  // namespace

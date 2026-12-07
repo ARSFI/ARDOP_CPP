@@ -112,7 +112,9 @@ The `ardopcf` captures (2026-11-11) have only `frameName`, `frameType`,
   the frame with the clean frame's status text and, for data frames, the
   exact payload. A port must reach the same accept/reject outcome; near a
   threshold a deliberate receiver deviation (PORTING.md) can flip one, and
-  that has to be argued case by case. The impairment itself is
+  that has to be argued case by case. The C++ `FrameReceiver` reaches
+  ARDOP_Win's outcome on all 297 vectors (frames, accept/reject, quality,
+  host data; `tests/frame_receiver_tests.cpp`) with no deviation enabled. The impairment itself is
   reproducible: `ardop::channel::addUpstreamNoise` regenerates every
   `ardop_win_noisy` WAV bit-exactly (and the .NET 3.5 x86 harness makes the
   same files), and `ardop::channel::apply` regenerates `ardop_win_channel`
