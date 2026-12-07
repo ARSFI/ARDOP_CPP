@@ -168,7 +168,8 @@ int main(int argc, char** argv) {
     // For documentation and checks: ARDOP_GUI_SNAPSHOT=<file.png>[:<seconds>]
     // saves the window after that long (default 5 s) and closes it; with
     // ARDOP_GUI_SNAPSHOT_SETUP set, the setup form opens after 1 s and is
-    // saved too, as <file>-setup.png, then abandoned.
+    // saved too, as <file>-setup.png, then abandoned (ARDOP_GUI_SNAPSHOT_SETUP=
+    // radio: the Optional Radio Setup form, as <file>-radio.png).
     if (qEnvironmentVariableIsSet("ARDOP_GUI_SNAPSHOT")) {
         QString path = qEnvironmentVariable("ARDOP_GUI_SNAPSHOT");
         int seconds = 5;
@@ -176,15 +177,21 @@ int main(int argc, char** argv) {
             seconds = path.mid(colon + 1).toInt();
             path.truncate(colon);
         }
+        const bool radioForm = qEnvironmentVariable("ARDOP_GUI_SNAPSHOT_SETUP") == QStringLiteral("radio");
         if (qEnvironmentVariableIsSet("ARDOP_GUI_SNAPSHOT_SETUP"))
-            QTimer::singleShot(1000, &window, [&window] { window.openSetup(); });
+            QTimer::singleShot(1000, &window, [&window, radioForm] {
+                if (radioForm)
+                    window.openRadioSetup();
+                else
+                    window.openSetup();
+            });
         // ARDOP_GUI_A11Y_DUMP=<file.txt> writes the accessibility tree too.
         const QString treePath = qEnvironmentVariable("ARDOP_GUI_A11Y_DUMP");
-        QTimer::singleShot(seconds * 1000, &window, [&window, path, treePath] {
+        QTimer::singleShot(seconds * 1000, &window, [&window, path, treePath, radioForm] {
             QString tree;
             if (auto* dialog = QApplication::activeModalWidget()) {
                 QString setupPath = path;
-                setupPath.insert(setupPath.lastIndexOf('.'), QStringLiteral("-setup"));
+                setupPath.insert(setupPath.lastIndexOf('.'), radioForm ? QStringLiteral("-radio") : QStringLiteral("-setup"));
                 dialog->grab().save(setupPath);
                 tree += ardop::gui::accessibilityTree(dialog) + '\n';
                 dialog->close();

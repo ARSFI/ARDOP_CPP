@@ -11,6 +11,9 @@ add_executable(ardop-gui
     main_window.hpp
     canvas_widget.cpp
     canvas_widget.hpp
+    form_widgets.hpp
+    radio_dialog.cpp
+    radio_dialog.hpp
     setup_dialog.cpp
     setup_dialog.hpp)
 set_target_properties(ardop-gui PROPERTIES

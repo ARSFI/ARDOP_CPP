@@ -131,6 +131,16 @@ jobs:
           : > gui.ini
           "${{ matrix.exe }}" --audio null --port 8600 --ini gui.ini --log gui-${{ matrix.name }}.log
           ls -l gui-*.png a11y-*.txt
+      - name: Snapshot the radio form
+        timeout-minutes: 3
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ARDOP_GUI_SNAPSHOT: radio-${{ matrix.name }}.png:4
+          ARDOP_GUI_SNAPSHOT_SETUP: radio
+          ARDOP_GUI_A11Y_DUMP: a11y-radio-${{ matrix.name }}.txt
+        run: |
+          "${{ matrix.exe }}" --audio null --port 8600 --ini gui.ini --log gui-radio-${{ matrix.name }}.log
+          ls -l radio-*-radio.png
       - name: Keep the snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -138,6 +148,7 @@ jobs:
           name: gui-${{ matrix.name }}
           path: |
             gui-*.png
+            radio-*.png
             a11y-*.txt
             gui-*.log
           if-no-files-found: warn

@@ -10,16 +10,21 @@
 #include <QFileDialog>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QScreen>
 #include <QStatusBar>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <chrono>
 #include <string>
 
 #include "ardop/audio/device_port.hpp"
 #include "ardop/core/version.hpp"
+#include "ardop/rig/serial_port.hpp"
+#include "radio_dialog.hpp"
+#include "radio_setup.hpp"
 #include "setup.hpp"
 #include "setup_dialog.hpp"
 
@@ -182,6 +187,14 @@ void MainWindow::buildMenus() {
     setup->setMenuRole(QAction::PreferencesRole);
     setup->setShortcut(QKeySequence::Preferences);
     connect(setup, &QAction::triggered, this, [this] { openSetup(); });
+    radioAction_ = file->addAction(tr("Optional &Radio Setup..."));
+    connect(radioAction_, &QAction::triggered, this, [this] { openRadioSetup(); });
+    // RadioMenu.Enabled: the TNC setup form's OK and RADIOMENU set it.
+    connect(file, &QMenu::aboutToShow, this, [this] {
+        const auto enabled =
+            engine_.call([](tnc::Engine& e) { return e.hostSettings().radio.menu; }, std::chrono::milliseconds(500));
+        radioAction_->setEnabled(enabled.value_or(false));
+    });
     auto* about = file->addAction(tr("&About"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, [this] {
@@ -380,6 +393,36 @@ void MainWindow::openSetup() {
                  : after.displaySpectrum ? display::GraphMode::spectrum
                                          : display::GraphMode::off,
                  false);
+}
+
+void MainWindow::openRadioSetup() {
+    // ShowPropertyValues reads RCB on the TNC's thread.
+    struct Loaded {
+        tnc::RadioSetup setup;
+        std::string model;
+    };
+    const auto loaded = engine_.call([](tnc::Engine& e) {
+        const auto& model = e.hostSettings().radio.model;
+        return Loaded{e.radioSetup(), model.empty() ? std::string("none") : model};
+    });
+    if (!loaded) {
+        QMessageBox::warning(this, tr("ARDOP TNC"), tr("The TNC is not running."));
+        return;
+    }
+    QStringList ports;
+    for (const auto& port : rig::serialPortNames()) ports << QString::fromStdString(port);
+    RadioDialog dialog(loaded->setup, QString::fromStdString(loaded->model), ports, this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    // btnUpdate_Click writes the INI file from RCB as the form leaves it:
+    // the CAT records come from the live settings.
+    const auto after = dialog.setup();
+    const auto host = engine_.call([after](tnc::Engine& e) {
+        e.applyRadioSetup(after);
+        return e.hostSettings();
+    });
+    if (!host) return;
+    tnc::writeRadioSetup(after, *host, config_.ini);
+    config_.save(this);
 }
 
 void MainWindow::openLogs() {

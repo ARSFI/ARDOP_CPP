@@ -46,6 +46,8 @@ public:
     void restorePosition();
     /// File > Virtual TNC Setup (BasicSetupToolStripMenuItem_Click).
     void openSetup();
+    /// File > Optional Radio Setup (RadioMenu.Click).
+    void openRadioSetup();
 
     /// Drain the queue into the display (tmrPoll); thread-safe to request
     /// from the worker with requestDrain().
@@ -89,6 +91,7 @@ private:
     QLabel* activity_ = nullptr;
     QPlainTextEdit* log_ = nullptr;
     QAction* sendMenu_ = nullptr;
+    QAction* radioAction_ = nullptr;  // RadioMenu
     QString announcedState_;
     QString announcedActivity_;
     QAction* waterfallAction_ = nullptr;
