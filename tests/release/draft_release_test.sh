@@ -29,7 +29,14 @@ if [[ -n $view ]]; then
 fi
 EOF
 chmod +x "$work/bin/gh"
+# A stand-in xcrun: "stapler validate" passes when FAKE_NOTARIZED is set.
+cat > "$work/bin/xcrun" <<'EOF'
+#!/usr/bin/env bash
+[[ ${1:-} == stapler && ${2:-} == validate && -n ${FAKE_NOTARIZED:-} ]]
+EOF
+chmod +x "$work/bin/xcrun"
 export PATH="$work/bin:$PATH" FAKE_GH_LOG="$work/gh.log"
+unset FAKE_NOTARIZED
 unset GITHUB_RUN_ID
 
 failures=0
@@ -77,6 +84,15 @@ check "  notes say what it is" grep -q '^ARDOP_CPP 1.0.0-beta.1: ARDOP 1, parity
 check "  notes list each package's SHA-256" grep -q \
     "^| \`ardop-cpp-1.0.0-beta.1-Windows-x64.zip\` | \`$(sha256 "$work/dist/ardop-cpp-1.0.0-beta.1-Windows-x64.zip")\` |$" \
     "$FAKE_GH_LOG.notes"
+check "  notes say the packages are not signed" grep -q '^These packages are not signed yet' "$FAKE_GH_LOG.notes"
+
+# A notarized DMG: the notes say so.
+packages 1.0.0-beta.2
+FAKE_GH_VIEW=none FAKE_NOTARIZED=1 run v1.0.0-beta.2
+check "a notarized DMG is named in the notes" test "$status" -eq 0
+check "  as signed and notarized" grep -q "^The macOS package is signed with ARSFI's Developer ID and notarized by Apple.$" \
+    "$FAKE_GH_LOG.notes"
+check "  and Windows as not signed" grep -q '^The Windows and Linux packages are not signed yet' "$FAKE_GH_LOG.notes"
 
 # A release: not a pre-release; the CI run is named in the notes.
 packages 1.0.0

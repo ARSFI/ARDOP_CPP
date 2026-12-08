@@ -123,11 +123,27 @@ elseif(APPLE OR WIN32)
             file(REMOVE ${vkb})
         endif()
     ]] COMPONENT gui)
-    if(APPLE)
+    if(APPLE AND ARDOP_MACOS_SIGN_IDENTITY)
         # Deployment rewrites the binaries' library paths, which voids the
-        # linker's signatures, and Qt's macdeployqt does not always sign
-        # again: Apple silicon will not run unsigned code.  Sign the bundle
-        # ad hoc ("-") until it is signed with a Developer ID (M6 slice 3).
+        # linker's signatures.  Sign the bundle with the Developer ID, the
+        # hardened runtime and the entitlements, for notarization
+        # (scripts/packaging/codesign-macos.sh), before the SBOM is made.
+        install(CODE "set(ardop_sign_script [=[${PROJECT_SOURCE_DIR}/scripts/packaging/codesign-macos.sh]=])
+            set(ardop_sign_identity [=[${ARDOP_MACOS_SIGN_IDENTITY}]=])
+            set(ardop_entitlements [=[${PROJECT_SOURCE_DIR}/packaging/macos/ardop-tnc.entitlements]=])"
+            COMPONENT gui)
+        install(CODE [[
+            set(app "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/ARDOP TNC.app")
+            execute_process(COMMAND "${ardop_sign_script}" "${ardop_sign_identity}" "${ardop_entitlements}" "${app}"
+                            RESULT_VARIABLE rc)
+            if(NOT rc EQUAL 0)
+                message(FATAL_ERROR "codesign (Developer ID) failed for ${app}")
+            endif()
+        ]] COMPONENT gui)
+    elseif(APPLE)
+        # Without a Developer ID (CI): ad hoc ("-"), since Apple silicon
+        # will not run unsigned code and macdeployqt does not always sign
+        # again.  A download of it gets Gatekeeper's warning.
         install(CODE [[
             set(app "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/ARDOP TNC.app")
             execute_process(COMMAND codesign --force --deep --sign - "${app}" RESULT_VARIABLE rc)

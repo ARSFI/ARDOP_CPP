@@ -25,11 +25,13 @@ winlink.org.
   the Winlink Express check on Windows is still to run. M5, the Qt GUI
   `ardop-gui`, has ARDOP_Win's window, menus, setup form and the PTT part
   of its Optional Radio Setup; the live screen-reader checks are still to
-  run. M6 has started: CI builds unsigned packages (below); no installers
-  or signed builds yet. Deviations from upstream are in
+  run. M6 has started: CI builds unsigned packages (below); a release's
+  macOS DMG is signed with ARSFI's Developer ID and notarized; no
+  installers, and no signed Windows builds yet. Deviations from upstream
+  are in
   [docs/PORTING.md](docs/PORTING.md).
 - **Beta testers:** [docs/BETA.md](docs/BETA.md) covers installing the
-  unsigned packages, using the TNC with Winlink Express, Pat and
+  packages, using the TNC with Winlink Express, Pat and
   MacWinlink, and what to send with a report. Beta packages include it.
 
 ## Build
@@ -77,7 +79,7 @@ Radio Setup form, as `<file>-radio.png`), and
 ### Packages
 
 `cpack` (or the `package` target) makes the download packages, unsigned
-for now. They are built by CI (the GUI jobs) as artifacts:
+(ad hoc on macOS) unless a Developer ID is configured (below). They are built by CI (the GUI jobs) as artifacts:
 
 | Platform | Package | Contents |
 |---|---|---|
@@ -106,6 +108,27 @@ GitHub release (a pre-release for a beta), with their checksums in its notes
 publishes it by hand.
 Homebrew's Qt makes a working but larger bundle (its plugins pull in more
 of Qt); the CI packages use Qt's own binaries.
+
+On macOS, CI's packages are signed ad hoc, so a download gets Gatekeeper's
+warning. A release's DMG is made on a Mac that has ARSFI's Developer ID
+certificate and a notarytool keychain profile:
+
+```bash
+cmake --preset macos-universal -B build/signed -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH=<Qt> \
+  "-DARDOP_MACOS_SIGN_IDENTITY=Developer ID Application: Amateur Radio Safety Foundation, Inc. (646DQ8SSBX)"
+cmake --build build/signed
+cpack --config build/signed/CPackConfig.cmake -B build/signed/packages
+scripts/release/notarize-macos.sh build/signed/packages/ardop-cpp-<version>-macOS-universal.dmg \
+  "Developer ID Application: Amateur Radio Safety Foundation, Inc. (646DQ8SSBX)" "<notarytool profile>"
+```
+
+Installing signs `ARDOP TNC.app` (each Qt framework and plugin, then the
+app) and `bin/ardop-tnc` with that identity, the hardened runtime and the
+sound card input entitlement (`scripts/packaging/codesign-macos.sh`,
+`packaging/macos/ardop-tnc.entitlements`), before the SBOM is made.
+`notarize-macos.sh` signs the DMG, has Apple notarize it, staples the
+ticket and writes its `.sha256` again. The notary profile is made once
+with `xcrun notarytool store-credentials "<profile>" --team-id 646DQ8SSBX`.
 
 ## Layout
 
