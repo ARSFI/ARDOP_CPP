@@ -19,7 +19,6 @@
 #include <filesystem>
 #include <random>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "ardop/core/crc.hpp"
@@ -41,7 +40,14 @@ using ardop::test::fromHex;
 namespace {
 
 using Bytes = std::vector<std::uint8_t>;
-using Errors = std::vector<std::pair<std::size_t, std::uint8_t>>;  // block index (count byte = 0), XOR
+// One damaged byte: its index in the block (count byte = 0) and the XOR.
+// A struct, not std::pair: MSVC warns (C4244, an error here) when a pair's
+// uint8_t is built from an int.
+struct Error {
+    std::size_t at;
+    std::uint8_t x;
+};
+using Errors = std::vector<Error>;
 
 // win->cpp, WGN 10, message 7Y5IZLTHAK38: the 4PSK.500.100.O frame (0x51)
 // the receiver NAKed and then accepted.  Carrier 2 came back with six
@@ -191,7 +197,7 @@ TEST_CASE("Guard: errors the CRC misses and RS cannot correct fail the block") {
     // one more than t = 16.  The CRC still checks, so upstream delivers the
     // damaged data; the guard fails the block (and the ARQ frame is NAKed).
     auto errors = kCase1Errors;
-    for (std::size_t i = 0; i < 11; ++i) errors.emplace_back(67 + 2 * i, 0x5A);
+    for (std::size_t i = 0; i < 11; ++i) errors.push_back({67 + 2 * i, 0x5A});
     const auto got = damaged(makeBlock(kCase1Car2, 64, 32, 0x51), errors);
     REQUIRE(checkCrc16FrameType(std::span(got).first(67), 0x51));
 
@@ -222,7 +228,7 @@ TEST_CASE("Guard: what upstream delivers correctly, it delivers the same, except
     }
     SUBCASE("up to t damaged parity bytes: RS corrects them, the data is as received") {
         Errors errors;
-        for (std::size_t i = 0; i < 16; ++i) errors.emplace_back(67 + 2 * i, 0xA5);
+        for (std::size_t i = 0; i < 16; ++i) errors.push_back({67 + 2 * i, 0xA5});
         const auto r = correctRawDataWithRs(damaged(sent, errors), 64, 32, 0x51, true);
         REQUIRE(r.has_value());
         CHECK(r->ok);
@@ -234,7 +240,7 @@ TEST_CASE("Guard: what upstream delivers correctly, it delivers the same, except
         // repeats the frame.  Needs t+1 errors confined to the parity with
         // none in the message (see docs/PORTING.md for how rare that is).
         Errors errors;
-        for (std::size_t i = 0; i < 17; ++i) errors.emplace_back(67 + i, 0xA5);
+        for (std::size_t i = 0; i < 17; ++i) errors.push_back({67 + i, 0xA5});
         const auto got = damaged(sent, errors);
         const auto upstream = correctRawDataWithRs(got, 64, 32, 0x51);
         REQUIRE(upstream.has_value());
@@ -405,8 +411,8 @@ Errors crcEscape(const Bytes& block, std::size_t noRsLen, std::uint8_t frameType
         Errors e;
         for (int k = 0; k < n; ++k) {
             const auto i = pos(rng);
-            if (std::ranges::any_of(e, [&](const auto& p) { return p.first == i; })) continue;
-            e.emplace_back(i, static_cast<std::uint8_t>(dibit(rng) << (2 * shift(rng))));
+            if (std::ranges::any_of(e, [&](const Error& err) { return err.at == i; })) continue;
+            e.push_back({i, static_cast<std::uint8_t>(dibit(rng) << (2 * shift(rng)))});
         }
         const auto got = damaged(block, e);
         if (checkCrc16FrameType(std::span(got).first(noRsLen), frameType)) return e;
@@ -479,7 +485,7 @@ struct DamagedSession {
         auto errors = crcEscape(block, noRsLen, type, 4, 2026);
         if (damage.uncorrectable)
             for (int k = 0; k <= info.rsLength / 2; ++k)
-                errors.emplace_back(noRsLen + static_cast<std::size_t>(k), 0x96);
+                errors.push_back({noRsLen + static_cast<std::size_t>(k), 0x96});
         for (const auto& [i, x] : errors) encoded.at(off + i) ^= x;
         const auto patched = *modulator.modulate(encoded, {leaderMs, 0});
         REQUIRE(patched.size() == played.size());
