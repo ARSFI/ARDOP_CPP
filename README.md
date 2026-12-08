@@ -28,6 +28,9 @@ winlink.org.
   run. M6 has started: CI builds unsigned packages (below); no installers
   or signed builds yet. Deviations from upstream are in
   [docs/PORTING.md](docs/PORTING.md).
+- **Beta testers:** [docs/BETA.md](docs/BETA.md) covers installing the
+  unsigned packages, using the TNC with Winlink Express, Pat and
+  MacWinlink, and what to send with a report. Beta packages include it.
 
 ## Build
 

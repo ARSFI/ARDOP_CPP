@@ -24,6 +24,13 @@ install(FILES
         "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION "${ARDOP_DOC_DIR}"
     COMPONENT docs)
+# Beta packages carry the testers' notes (installing unsigned builds, using
+# the TNC with each host, what to send with a report).
+if(ARDOP_VERSION_PRERELEASE)
+    install(FILES "${PROJECT_SOURCE_DIR}/docs/BETA.md"
+        DESTINATION "${ARDOP_DOC_DIR}"
+        COMPONENT docs)
+endif()
 if(ARDOP_BUILD_GUI AND (APPLE OR WIN32))
     install(FILES
             "${PROJECT_SOURCE_DIR}/docs/licenses/LGPL-3.0.txt"
