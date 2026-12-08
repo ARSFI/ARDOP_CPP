@@ -1,0 +1,3 @@
+// ardop-gui.exe's icon (packaging/icons/ardop-tnc.ico).  Qt also gives
+// its windows the IDI_ICON1 icon.
+IDI_ICON1 ICON "@ARDOP_ICON_ICO@"

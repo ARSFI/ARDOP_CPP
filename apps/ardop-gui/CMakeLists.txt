@@ -17,6 +17,21 @@ add_executable(ardop-gui
     radio_dialog.hpp
     setup_dialog.cpp
     setup_dialog.hpp)
+# The icon (packaging/icons, made by scripts/packaging/make-icons.py from
+# ARDOP_Win's): the bundle's on macOS, the program's resource on Windows
+# (Qt's windows use it too), and on Linux the AppImage's and, from a Qt
+# resource, the window's.
+set(ARDOP_ICONS "${PROJECT_SOURCE_DIR}/packaging/icons")
+if(APPLE)
+    target_sources(ardop-gui PRIVATE "${ARDOP_ICONS}/ardop-tnc.icns")
+    set_source_files_properties("${ARDOP_ICONS}/ardop-tnc.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+elseif(WIN32)
+    set(ARDOP_ICON_ICO "${ARDOP_ICONS}/ardop-tnc.ico")
+    configure_file(ardop-gui.rc.in "${CMAKE_CURRENT_BINARY_DIR}/ardop-gui.rc" @ONLY)
+    target_sources(ardop-gui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ardop-gui.rc")
+else()
+    qt_add_resources(ardop-gui "ardop_icon" PREFIX "/" BASE "${ARDOP_ICONS}" FILES "${ARDOP_ICONS}/ardop-tnc.png")
+endif()
 # On macOS the bundle is "ARDOP TNC.app"; its Info.plist carries the
 # microphone usage string (packaging/macos/Info.plist.in).
 if(CMAKE_OSX_DEPLOYMENT_TARGET)
@@ -29,6 +44,7 @@ set_target_properties(ardop-gui PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in"
     MACOSX_BUNDLE_BUNDLE_NAME "ARDOP TNC"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.arsfi.ardop-tnc"
+    MACOSX_BUNDLE_ICON_FILE "ardop-tnc.icns"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_INFO_STRING "ARDOP TNC ${ARDOP_PACKAGE_VERSION} (${ARDOP_PROTOCOL})"
@@ -58,8 +74,8 @@ if(UNIX AND NOT APPLE)
     install(TARGETS ardop-gui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT appimage EXCLUDE_FROM_ALL)
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ardop-tnc.desktop"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT appimage EXCLUDE_FROM_ALL)
-    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ardop-tnc.svg"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps" COMPONENT appimage EXCLUDE_FROM_ALL)
+    install(FILES "${ARDOP_ICONS}/ardop-tnc.png"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" COMPONENT appimage EXCLUDE_FROM_ALL)
     # Qt's own deployment (Qt 6.5+ on Linux): the Qt libraries in lib/, the
     # plugins in plugins/, and qt.conf beside the program.  linuxdeploy then
     # adds the other libraries they need and makes the AppImage.

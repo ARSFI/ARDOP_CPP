@@ -7,6 +7,7 @@ target_include_directories(ardop_launcher PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ardop_launcher PRIVATE ardop::options)
 
 if(WIN32)
+    set(ARDOP_ICON_ICO "${PROJECT_SOURCE_DIR}/packaging/icons/ardop-tnc.ico")  # ardop-gui's icon
     configure_file(launcher.rc.in "${CMAKE_CURRENT_BINARY_DIR}/launcher.rc" @ONLY)
     # launcher.cpp is compiled in, not linked from ardop_launcher, so the
     # program can take the static C++ runtime: it is copied into Winlink
