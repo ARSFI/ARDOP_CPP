@@ -46,6 +46,17 @@ jobs:
             cc: clang-19
             cxx: clang++-19
             apt: clang-19 libclang-rt-19-dev
+          # The engine thread, the GUI's event queue, the PTT backstop
+          # thread and the TCP host server (plan 04, CI).  The whole suite
+          # runs, in parallel: under TSan the vector replays alone take
+          # about 6 CPU-minutes (4 minutes with 4 jobs on an M-series Mac).
+          - name: Linux (TSan)
+            os: ubuntu-24.04
+            preset: tsan
+            cc: clang-19
+            cxx: clang++-19
+            apt: clang-19 libclang-rt-19-dev
+            test-args: --parallel 4
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
@@ -54,12 +65,17 @@ jobs:
       - name: Install compiler
         if: matrix.apt
         run: sudo apt-get update -q && sudo apt-get install -y -q ${{ matrix.apt }}
+      # ThreadSanitizer cannot map its shadow memory with the 32 bits of
+      # mmap randomisation Ubuntu 24.04's kernel uses; 28 is what it needs.
+      - name: Limit mmap randomisation for ThreadSanitizer
+        if: matrix.preset == 'tsan'
+        run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }} --parallel
       - name: Test
-        run: ctest --preset ${{ matrix.preset }}
+        run: ctest --preset ${{ matrix.preset }} ${{ matrix.test-args }}
 
   # The Qt GUI (apps/ardop-gui) on each OS, from Qt's own binaries (Ubuntu
   # 24.04's Qt is 6.4; we need 6.5+).  Each job also starts the GUI
