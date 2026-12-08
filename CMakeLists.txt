@@ -22,6 +22,7 @@ option(ARDOP_BUILD_TESTS          "Build unit and vector tests"                 
 option(ARDOP_BUILD_APPS           "Build the headless TNC"                         ${PROJECT_IS_TOP_LEVEL})
 option(ARDOP_BUILD_GUI            "Build the Qt 6 GUI (needs Qt 6; milestone M5)"  OFF)
 option(ARDOP_WARNINGS_AS_ERRORS   "Treat compiler warnings as errors"              OFF)
+option(ARDOP_FUZZING              "Build the fuzz targets as libFuzzer binaries (Clang; fuzz/)" OFF)
 set(ARDOP_SANITIZERS "" CACHE STRING "Sanitizers for GCC/Clang, e.g. address;undefined or thread")
 
 set(CMAKE_CXX_STANDARD 23)
@@ -66,4 +67,10 @@ if(ARDOP_BUILD_TESTS)
     include(ArdopDependencies)
     add_subdirectory(tools/channel)
     add_subdirectory(tests)
+endif()
+
+# Fuzz targets (fuzz/CMakeLists.txt): libFuzzer binaries with ARDOP_FUZZING,
+# otherwise seed replays that ctest runs with the tests.
+if(ARDOP_FUZZING OR ARDOP_BUILD_TESTS)
+    add_subdirectory(fuzz)
 endif()

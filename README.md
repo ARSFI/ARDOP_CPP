@@ -41,8 +41,10 @@ ctest --preset debug
 ```
 
 Other presets: `release`, `ci` (warnings as errors), `macos-universal`,
-`asan`, `tsan`. The first configure downloads doctest (tests only, pinned by
-SHA-256).
+`asan`, `tsan`, and `fuzz` (libFuzzer targets for the host link, Reed-Solomon
+and the receive path; Clang with libFuzzer, see `fuzz/CMakeLists.txt`; every
+test build replays their seed corpus). The first configure downloads doctest
+(tests only, pinned by SHA-256).
 
 The GUI needs Qt 6.5 or later (Widgets), linked dynamically. With
 Homebrew's Qt on macOS:
