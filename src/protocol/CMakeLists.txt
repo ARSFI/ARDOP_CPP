@@ -8,7 +8,8 @@ add_library(ardop_protocol
     modem_fec.cpp
     monitor.cpp
     outbound_queue.cpp
-    protocol_state.cpp)
+    protocol_state.cpp
+    session_stats.cpp)
 add_library(ardop::protocol ALIAS ardop_protocol)
 
 target_include_directories(ardop_protocol PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

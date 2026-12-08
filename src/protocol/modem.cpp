@@ -22,6 +22,7 @@ core::ReceiveSettings receiveSettings(const Settings& s) {
     r.tuningRange = s.tuningRange;
     r.squelch = s.squelch;
     r.slowCpu = s.slowCpu;
+    r.accumulateStats = s.accumulateStats;
     return r;
 }
 
@@ -111,7 +112,10 @@ std::string Modem::timestampEx() const {
     return text;
 }
 
-void Modem::initializeConnection() { connection_ = initialConnection(settings_, now()); }
+void Modem::initializeConnection() {
+    connection_ = initialConnection(settings_, now());
+    clearStats();
+}
 
 OutboundQueue::Bytes Modem::getDataFromQueue(int length) {
     auto data = queue_.take(length);
@@ -147,6 +151,7 @@ void Modem::capture(std::span<const std::int16_t> block) {
     rs.tuningRange = settings_.tuningRange;
     rs.squelch = settings_.squelch;
     rs.slowCpu = settings_.slowCpu;
+    rs.accumulateStats = settings_.accumulateStats;
     receiver_.setLeaderLengthMs(settings_.leaderLength);
     receiver_.process(block, *this);
     if (state_ == ProtocolState::disc) updateBusyDetector(block);
@@ -373,6 +378,7 @@ void Modem::sendTimeoutElapsed() {
                       idFrameName(connection_.localCallsign), kArqDefaultDlyMs);
             lastFecIdSent_ = now();
         }
+        logStatsIfAccumulating();
         host_.command("DISCONNECTED");
         enbArqRpt_ = false;
         continuations_.after(now() + 2s, [this] {

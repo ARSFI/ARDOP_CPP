@@ -71,6 +71,12 @@ struct GoertzelBin {
 /// treats it as the reference.  0-100; 0 where upstream returns early.
 [[nodiscard]] int phaseQuality(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
                                Modulation modulation) noexcept;
+namespace detail {
+/// phaseQuality, but -1 where upstream returns early (nothing is plotted or
+/// counted), so a computed quality of 0 is told apart.
+[[nodiscard]] int phaseQualityOrMissing(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
+                                        Modulation modulation) noexcept;
+}  // namespace detail
 
 /// CorrectPhaseForTuningOffset: removes a constant or linearly drifting
 /// phase offset from one carrier's symbol phases.  `rampTestCountsSymbols`
@@ -99,6 +105,32 @@ struct ReceiveSettings {
     // A deliberate receive-only deviation (plan 05 item 11): off until it is
     // checked against the ardop_win 600 baud vectors and ardopcf captures.
     bool refine600BaudTiming = false;
+    // MCB.AccumulateStats ("Accum Stats"): count the ReceiveStats below.
+    bool accumulateStats = true;
+};
+
+/// The part of upstream's stcTuningStats and stcQualityStats that the
+/// receive front end gathers and LogStats prints (the ARQ session log).
+/// Counted only with ReceiveSettings::accumulateStats, except the ConReq
+/// fields and the 4FSK quality overwrite, which upstream sets regardless.
+/// ClearTuningStats and ClearQualityStats: assign {}.
+struct ReceiveStats {
+    int leaderDetects = 0;            // SearchFor2ToneLeader3: detections
+    double leaderSnAvg = 0;           // their average dblSNdBPwr (10 Hz noise bandwidth)
+    int leaderSyncs = 0;              // Acquire2ToneLeaderSymbolFraming
+    int frameSyncs = 0;               // AcquireFrameSyncRSB
+    int goodFrameTypes = 0;           // Acquire4FSKFrameType: a type > 0
+    int failedFrameTypes = 0;         //   or not
+    double avgDecodeDistance = 0;     // MinimalDistanceFrameType, while connected
+    int decodeDistanceCount = 0;
+    int conReqSn = 0;                 // DemodDecode4FSKConReq
+    int conReqQuality = 0;
+    int fsk4Quality = 0;              // Update4FSKConstellation: sum of qualities
+    int fsk4QualityCount = 0;         //   and how many
+    std::array<int, 2> pskQuality{};  // UpdatePhaseConstellation: 4PSK, 8PSK
+    std::array<int, 2> pskQualityCount{};
+    int qamQuality = 0;               //   and 16QAM
+    int qamQualityCount = 0;
 };
 
 /// The protocol state MinimalDistanceFrameType consults.
@@ -115,6 +147,9 @@ struct FrameTypeContext {
 struct FrameTypeDecision {
     int frameType = -1;            // -1: no type close enough
     bool refreshesTuning = false;  // upstream records a good decode (narrow leader search for 20 s)
+    // Connected (not pending): the mean of the two minimum distances, which
+    // upstream averages into stcTuningStats; negative otherwise.
+    double connectedDistance = -1;
 };
 
 /// MinimalDistanceFrameType on the 40 tone magnitudes of the frame type's 10
@@ -164,6 +199,9 @@ public:
                          Clock clock = {});
 
     ReceiveSettings& settings() noexcept { return settings_; }
+    /// What the front end has counted for LogStats (assign {} to clear).
+    ReceiveStats& stats() noexcept { return stats_; }
+    [[nodiscard]] const ReceiveStats& stats() const noexcept { return stats_; }
 
     /// SearchFor2ToneLeader3.  On success returns true with offsetHz and
     /// snDb set and ptr unchanged; otherwise advances ptr (by a symbol or
@@ -268,6 +306,7 @@ private:
 
     std::array<std::int32_t, 240> leaderTemplate_{};
     ReceiveSettings settings_;
+    ReceiveStats stats_;
     Clock clock_;
 
     // Instance fields.

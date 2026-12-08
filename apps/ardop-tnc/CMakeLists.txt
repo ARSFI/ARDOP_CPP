@@ -6,6 +6,7 @@ add_library(ardop_tnc_engine
     ini_file.cpp
     options.cpp
     radio_setup.cpp
+    session_log.cpp
     setup.cpp)
 add_library(ardop::tnc_engine ALIAS ardop_tnc_engine)
 target_include_directories(ardop_tnc_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

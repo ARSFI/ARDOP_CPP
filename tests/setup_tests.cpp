@@ -151,6 +151,7 @@ TEST_CASE("setup: what OK changes, and when it restarts the sound card") {
     s.debugLog = false;
     s.radioControl = true;
     s.tcpAddress = " 0.0.0.0 ";
+    s.accumulateStats = false;
     protocol::Settings p;
     p.protocolMode = protocol::ProtocolMode::arq;
     host::HostSettings h;
@@ -161,6 +162,7 @@ TEST_CASE("setup: what OK changes, and when it restarts the sound card") {
     CHECK(p.protocolMode == protocol::ProtocolMode::fec);
     CHECK(p.squelch == 8);
     CHECK(p.radioControl);
+    CHECK_FALSE(p.accumulateStats);  // MCB.AccumulateStats = chkAccumStats.Checked
     CHECK(h.captureDevice == "Mic (USB)");
     CHECK_FALSE(h.debugLog);
     CHECK(tcp.port == 8530);

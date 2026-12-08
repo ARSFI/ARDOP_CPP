@@ -20,6 +20,7 @@ add_executable(ardop_tests
     busy_detector_tests.cpp
     rig_tests.cpp
     rs_decoder_tests.cpp
+    session_stats_tests.cpp
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)
@@ -49,7 +50,7 @@ endif()
 
 # ardop-tnc end to end (needs the app's engine library).
 if(TARGET ardop::tnc_engine)
-    target_sources(ardop_tests PRIVATE tnc_tests.cpp engine_thread_tests.cpp setup_tests.cpp)
+    target_sources(ardop_tests PRIVATE tnc_tests.cpp engine_thread_tests.cpp session_log_tests.cpp setup_tests.cpp)
     target_link_libraries(ardop_tests PRIVATE ardop::tnc_engine)
 endif()
 if(TARGET ardop::launcher)

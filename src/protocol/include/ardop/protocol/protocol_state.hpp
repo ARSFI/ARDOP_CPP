@@ -52,6 +52,7 @@ struct Settings {
     bool busyBlock = false;                // MCB.BusyBlock
     bool radioControl = false;             // RCB.RadioControl: PTT through the radio, not the host
     std::vector<std::string> auxCalls;     // MCB.AuxCalls: other callsigns this station answers to
+    bool accumulateStats = true;           // MCB.AccumulateStats ("Accum Stats"): session statistics, LogStats
 };
 
 /// ExtractARQBandwidth: the number before "M" (MAX) or "F" (FORCED), else 200.

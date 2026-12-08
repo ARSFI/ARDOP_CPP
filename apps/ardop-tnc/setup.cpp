@@ -49,9 +49,9 @@ Setup loadSetup(const protocol::Settings& p, const host::HostSettings& h, const 
     s.commandTrace = h.commandTrace;
     s.radioControl = p.radioControl;
     s.enablePingAck = p.enablePingAck;
+    s.accumulateStats = p.accumulateStats;
     // InitializeFromIni's MCB fields that only the window uses.
     s.startMinimized = ini.getBoolean(kIniSection, "StartMinimized", false);
-    s.accumulateStats = ini.getBoolean(kIniSection, "Accum Stats", true);
     s.displayWaterfall = ini.getBoolean(kIniSection, "Display Waterfall", true);
     s.displaySpectrum = ini.getBoolean(kIniSection, "Display Spectrum", false);
     s.secureLogin = ini.getBoolean(kIniSection, "SecureHostLogin", false);
@@ -149,6 +149,7 @@ void applySetup(const Setup& s, std::uint16_t tcpPort, protocol::Settings& p, ho
     p.protocolMode = upper(s.protocolMode) == "ARQ" ? protocol::ProtocolMode::arq : protocol::ProtocolMode::fec;
     p.arqTimeout = s.arqTimeout;
     p.slowCpu = s.slowCpu;
+    p.accumulateStats = s.accumulateStats;
     tcp.port = tcpPort;
     tcp.address = trim(s.tcpAddress);
 }

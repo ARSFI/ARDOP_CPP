@@ -71,6 +71,7 @@ void applyIni(const IniFile& ini, EngineOptions& o) {
     num("ARQTimeout", p.arqTimeout);
     flag("SlowCPU", p.slowCpu);
     flag("EnablePingACK", p.enablePingAck);
+    flag("Accum Stats", p.accumulateStats);  // MCB.AccumulateStats
     // Main_Load with no command line: the host port and address.
     str("TCPIP Address", o.tcp.address);
     int port = o.tcp.port;

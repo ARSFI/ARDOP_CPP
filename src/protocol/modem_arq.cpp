@@ -70,6 +70,7 @@ void Modem::sendEndId(int leaderMs) {
 
 void Modem::endSessionOnDisc() {
     // DISC received in a session: report, answer END, go to DISC.
+    logStatsIfAccumulating();
     host_.command("DISCONNECTED");
     host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
     sendControl(0x2C, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
@@ -349,6 +350,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     return;
                 }
                 if (ok && frameType == 0x2C) {  // END from the ISS
+                    logStatsIfAccumulating();
                     host_.command("DISCONNECTED");
                     host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
                     discRepeating_ = false;
@@ -457,6 +459,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                 setProtocolState(ProtocolState::disc);
                 enbArqRpt_ = false;
             } else if (frameType == 0x2C) {  // END
+                logStatsIfAccumulating();
                 host_.command("DISCONNECTED");
                 host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
                 queue_.clear();
@@ -589,6 +592,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     return;
                 }
                 if (frameType == 0x2C) {  // END
+                    logStatsIfAccumulating();
                     host_.command("DISCONNECTED");
                     host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
                     queue_.clear();
