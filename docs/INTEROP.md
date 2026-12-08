@@ -1,9 +1,16 @@
 # Interop results
 
-ardop-tnc (`cpp`) against [ardopcf](https://github.com/pflarue/ardop)
-1.0.4.1.3 (`cf`) and [Pat](https://getpat.io) 1.1.0, run in real time over
-loopback sound devices with the scripts in `tools/interop` (how to run
-them is in `tools/interop/README.md`). "A" calls or sends; "B" answers or
+ardop-tnc and ardop-gui (`cpp`) against ARDOP_Win 1.0.2.9 (`win`),
+[ardopcf](https://github.com/pflarue/ardop) 1.0.4.1.3 (`cf`) and
+[Pat](https://getpat.io) 1.1.0, all in real time.
+
+- **2026-12-07:** loopback sound devices, run with the scripts in
+  `tools/interop` (how to run them is in `tools/interop/README.md`).
+- **2026-12-08:** real USB sound cards wired through an IONOS HF channel
+  simulator, with Winlink Express and MacWinlink as the hosts as well as
+  the scripts.
+
+In the `tools/interop` tables, "A" calls or sends; "B" answers or
 receives. ARQ cases send 1200 bytes A→B and 600 bytes B→A in one session,
 then A disconnects. FEC cases send 400 bytes. Every PASS below had all
 bytes delivered intact, except `--disc-mid`, which disconnects partway
@@ -108,6 +115,85 @@ while ARDOP_Win or ardop-cpp runs. CI runs the pair in a stand-in folder.
 ardop-cpp does not yet write ARDOP_Win's `ARDOP_WinTNC_ARQSession_*.log`
 session statistics (`LogStats`).
 
+## Windows: against ARDOP_Win 1.0.2.9 in Winlink Express (2026-12-08)
+
+**Setup:**
+- Two Winlink Express 1.8.6.5 installs on one Windows PC, each with its
+  own USB sound card.
+- The two sound cards are wired through an IONOS HF channel simulator: a
+  3 kHz channel with no fading and white Gaussian noise (WGN) at 40 dB and
+  at 10 dB S:N.
+- Station 2 calls station 1 peer-to-peer and sends ten messages, each
+  with a 5 KB attachment, within 30 minutes.
+- Both stations used 2000 Hz (`ARQBandwidth=2000MAX`). ardop-cpp was the
+  Windows package at 2b4209f, so before the receive guard below. It ran
+  as ardop-gui through the launcher above.
+
+| Sender → receiver | WGN 40 | WGN 10 |
+|---|---|---|
+| win → win (reference) | 10/10, 1,717 b/s per message | 8/10 in 30 min, net 154 b/s |
+| cpp → win | 10/10, 1,717 b/s per message | 8/10 in 30 min, net 155 b/s |
+| win → cpp | 10/10, 1,717 b/s per message | 7 delivered, then 1 damaged; session dropped |
+| cpp → cpp | 5 delivered at 1,714–1,716 b/s, then 1 damaged; session dropped | 8/10 in 30 min, net 155 b/s |
+
+- **Compatibility:**
+  - Every pairing connected, changed over and moved mail at both noise
+    levels, at the reference's speed.
+  - Every pairing chose the same modes: 16QAM.2000.100 at 40 dB and
+    4PSK.500.100 at 10 dB.
+  - Each TNC rated the other's signal as it rated its own: ACK quality
+    37–40 at 40 dB, with no NAKs.
+- **Delivered data:** every delivered attachment was byte-identical to
+  the one sent.
+- **The two damaged messages:** both had ardop-cpp receiving, and
+  Winlink's own checks caught both. The cause is ARDOP 1's CRC, and
+  ARDOP_Win 1.0.2.9 would have accepted the same blocks (see Findings).
+
+## Mac ↔ Windows through the channel simulator (2026-12-08)
+
+**Setup:**
+- A MacBook Air (macOS) with a USB sound card took station 2's place on
+  the same simulator, at WGN 40 and 10, against station 1 above.
+- The Mac's output level was not calibrated to the bench, so the actual
+  S:N may have been better than the setting.
+
+**MacWinlink 1.0.0 with its bundled ardopcf 1.0.4.1.3,** sending
+peer-to-peer to Winlink Express at station 1:
+- Mail went one way, Mac → Windows: Winlink Express could not import
+  peer-to-peer messages to send the other way.
+- ardop-cpp was the Windows package at 54e9dde, with the receive guard.
+
+| Station 1 TNC | WGN 40 | WGN 10 |
+|---|---|---|
+| ARDOP_Win 1.0.2.9 | PASS: 2 messages, 9,163 B in 3:49 | PASS: 1 message, 4,558 B in 1:49 |
+| ardop-cpp (ardop-gui) | PASS: 2 messages, 9,133 B in 2:33 | PASS: 1 message, 4,570 B in 8:01 |
+
+Every attachment arrived byte-identical.
+
+**ardop-tnc on macOS against ardop-tnc.exe at station 1,** both driven by
+`tools/interop` over SSH-forwarded host ports:
+- The macOS ardop-tnc was a universal build of the code now on main,
+  with the receive guard.
+- ARQ sends 1200 bytes and 600 back in one session. FEC sends 1200 bytes.
+- "Mac → Win" means the Mac calls or sends.
+- Times run from the call to `DISCONNECTED` on both sides (ARQ), or are
+  the send (FEC).
+
+| Case | WGN | Mac → Win | Win → Mac |
+|---|---|---|---|
+| PING | 40 | PASS (S:N 25, quality 98) | PASS |
+| PING | 10 | – | PASS |
+| ARQ 2000MAX | 40 | PASS (56 s) | PASS (69 s) |
+| ARQ 2000MAX | 10 | PASS (61 s) | PASS (120 s) |
+| ARQ 500MAX | 40 | PASS (89 s) | PASS (83 s) |
+| ARQ 500MAX | 10 | PASS (103 s) | PASS (135 s) |
+| FEC 16QAM.2000.100 | 40 | PASS (16 s) | PASS (16 s) |
+| FEC 4PSK.500.100 | 10 | PASS (94 s) | PASS (95 s) |
+
+On macOS, a program started over SSH gets no microphone (TCC denies
+it). The Mac's ardop-tnc was therefore wrapped in an ad hoc signed app
+bundle with a microphone usage string, and started with `open`.
+
 ## Findings
 
 ### Fixed in the port
@@ -120,6 +206,29 @@ session statistics (`LogStats`).
   miniaudio prefers PulseAudio/PipeWire, and snd-aloop's plug PCMs are
   only visible through ALSA. `--audio-backend <name>` picks the backend
   (names compared ignoring case and punctuation).
+
+### ARDOP 1's CRC can pass a damaged block (guarded in the port)
+
+The two damaged Winlink messages on the Windows bench were both blocks
+with errors the CRC cannot see.
+- **win → cpp, WGN 10:** six symbol errors in one 4PSK carrier.
+- **cpp → cpp, WGN 40:** two bit errors exactly 1,016 bits apart. One
+  turned the count byte from 128 into 129, so a CRC byte reached the host
+  as data.
+
+**Why the CRC misses them:**
+- Upstream's CRC-16 polynomial (`&H8810`, shared with ardopcf) is in
+  effect a 12-bit check.
+- ARDOP_Win 1.0.2.9 trusts it before Reed-Solomon, so it would accept the
+  same blocks from the same audio.
+- ardopcf (since 1.0.4.1.3) and ARSFI's 1.0.3.x tree run Reed-Solomon
+  first.
+
+**The guard:** ardop-tnc and ardop-gui now also check that a block whose
+CRC passes is a Reed-Solomon codeword. It only changes what is received,
+and is documented in `docs/PORTING.md`. It was in every ardop-cpp
+station of the 2026-12-08 Mac ↔ Windows runs. The ten-message bench runs
+above have not been repeated with it.
 
 ### Open (not a port bug): ardopcf on macOS sometimes misses a quick reply
 
@@ -171,7 +280,10 @@ Evidence that ardop-tnc's side is right:
   each time (there it answered an IDLE).
 
 ARDOP_Win against ardopcf on macOS would confirm it, since upstream sends
-the same frames at the same times. That test has not been run.
+the same frames at the same times. That test has not been run in this
+form. On 2026-12-08, MacWinlink's ardopcf on macOS, with its own USB sound
+card, completed every session with both ARDOP_Win 1.0.2.9 and ardop-cpp
+(above). But there ardopcf was the caller, not the case that failed here.
 
 Related difference, not a bug in either: when END never comes, ardopcf
 sends `DISCONNECTED` to its host. ARDOP_Win (1.0.2.9, and still in
