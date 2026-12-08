@@ -48,3 +48,12 @@ if(TARGET ardop::launcher)
     target_sources(ardop_tests PRIVATE launcher_tests.cpp)
     target_link_libraries(ardop_tests PRIVATE ardop::launcher)
 endif()
+
+# CI's draft release (scripts/release/draft-release.sh) with a stand-in gh;
+# it runs on Linux in CI, and is kept working with macOS's bash 3.2.
+find_program(ARDOP_BASH bash)
+if(UNIX AND ARDOP_BASH)
+    add_test(NAME draft_release_script
+             COMMAND "${ARDOP_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/release/draft_release_test.sh"
+                     "${PROJECT_SOURCE_DIR}/scripts/release/draft-release.sh")
+endif()

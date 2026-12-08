@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# The draft GitHub release for a release or beta tag, with the packages CI
+# built for it:
+#
+#   draft-release.sh <tag> <folder holding the packages>
+#
+# CI runs it (.github/workflows/ci.yml, job "release") once every build and
+# package job of the tag has passed.  It needs gh, signed in with leave to
+# write the repository's contents (GH_TOKEN, and GH_REPO outside a clone).
+#
+# It checks that the folder holds the three platforms' packages for the
+# tag's version (cmake/ArdopPackaging.cmake names them), each with its
+# .sha256 and matching it.  Then it creates the draft, marked as a
+# pre-release for a beta (v1.0.0-beta.1), or, when a draft for the tag is
+# already there (a re-run), replaces its files and notes.  A published
+# release is never changed.  Only those who can write to the repository
+# see a draft, until one of them publishes it on GitHub.
+#
+# Runs under macOS's bash 3.2 as well (tests/release/draft_release_test.sh).
+set -euo pipefail
+
+me=draft-release.sh
+fail() { echo "$me: $1" >&2; exit "${2:-1}"; }
+
+[[ $# -eq 2 ]] || fail "usage: $me <tag> <package folder>" 2
+tag=$1
+dir=$2
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+    fail "$tag is not a release or beta tag (v1.0.0, v1.0.0-beta.1)" 2
+version=${tag#v}
+prerelease=
+[[ $version == *-* ]] && prerelease=--prerelease
+
+sha256() {
+    if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{ print $1 }'
+}
+
+# The packages, and for each its .sha256 ("<hash>  <file name>", as CPack
+# writes it; a CR is ignored).
+platforms="macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz"
+files=()
+rows=""
+for platform in $platforms; do
+    package=ardop-cpp-$version-$platform
+    [[ -f $dir/$package ]] || fail "$dir/$package is missing"
+    [[ -f $dir/$package.sha256 ]] || fail "$dir/$package.sha256 is missing"
+    read -r expected named < <(tr -d '\r' < "$dir/$package.sha256") || true
+    [[ ${named:-} == "$package" ]] || fail "$package.sha256 names ${named:-nothing}, not $package"
+    [[ $(sha256 "$dir/$package") == "${expected:-}" ]] || fail "$package does not match $package.sha256"
+    files+=("$dir/$package" "$dir/$package.sha256")
+    rows+="| \`$package\` | \`$expected\` |"$'\n'
+done
+
+notes=$(mktemp)
+trap 'rm -f "$notes"' EXIT
+{
+    if [[ $version == 1.* ]]; then
+        echo "ARDOP_CPP $version: ARDOP 1, parity with ARDOP_Win 1.0.2.9."
+    else
+        echo "ARDOP_CPP $version."
+    fi
+    echo
+    echo "These packages are not signed yet, so macOS and Windows warn before opening them."
+    echo
+    echo "| Package | SHA-256 |"
+    echo "|---|---|"
+    printf '%s' "$rows"
+    if [[ -n ${GITHUB_RUN_ID:-} ]]; then
+        echo
+        echo "Built by ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-?}/actions/runs/$GITHUB_RUN_ID from ${GITHUB_SHA:-?}."
+    fi
+} > "$notes"
+
+# Is there a release for the tag already, and is it a draft?  gh finds
+# drafts by their tag as well.
+if state=$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1); then
+    case $state in
+        true)
+            echo "$me: updating the draft release $tag"
+            gh release upload "$tag" --clobber "${files[@]}"
+            gh release edit "$tag" --notes-file "$notes"
+            ;;
+        *) fail "$tag is already published: it is not changed" ;;
+    esac
+elif [[ $state == *"release not found"* ]]; then
+    echo "$me: creating the draft release $tag"
+    gh release create "$tag" --draft --verify-tag $prerelease --title "ARDOP_CPP $version" \
+        --notes-file "$notes" "${files[@]}"
+else
+    fail "could not look up the release $tag: $state"
+fi
