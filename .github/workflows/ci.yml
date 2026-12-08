@@ -275,6 +275,11 @@ jobs:
               cp we/Logs/ARDOP_TNC_*.log launcher-${{ matrix.name }}.log
               pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Restore "$(cygpath -w "$PWD/we")"
               cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target
+              # Windows PowerShell 5.1 as well, started with -File.
+              powershell -NoProfile -ExecutionPolicy Bypass -File "$root/bin/use-ardop-cpp.ps1" -Install "$(cygpath -w "$PWD/we")"
+              grep -q 'ardop-gui\.exe' we/ardop-cpp.target
+              powershell -NoProfile -ExecutionPolicy Bypass -File "$root/bin/use-ardop-cpp.ps1" -Restore "$(cygpath -w "$PWD/we")"
+              cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target
               cmp "$root/ardop-cpp.cdx.json" packages/ardop-cpp-*.zip.cdx.json ;;
             macOS)
               hdiutil attach -nobrowse -mountpoint unpacked packages/ardop-cpp-*.dmg
