@@ -35,7 +35,14 @@ target_compile_definitions(ardop_tests PRIVATE
 
 include("${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake" OPTIONAL RESULT_VARIABLE _ardop_doctest_cmake)
 if(_ardop_doctest_cmake)
-    doctest_discover_tests(ardop_tests)
+    # Each test case is one ctest entry that runs it with --test-case=<name>.
+    # An entry whose filter matches nothing would pass while running nothing:
+    # doctest prints "test cases: 0 | ..." and exits 0.  That happens when a
+    # name has a ';', which CMake splits into two entries, so fail such an
+    # entry instead.  (The [ ] is a plain space, kept off the end of the
+    # pattern; the pattern has nothing a shell would interpret.)
+    doctest_discover_tests(ardop_tests
+        PROPERTIES FAIL_REGULAR_EXPRESSION "test cases: *0[ ]")
 else()
     add_test(NAME ardop_tests COMMAND ardop_tests)
 endif()

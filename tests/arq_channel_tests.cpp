@@ -53,7 +53,7 @@ TEST_CASE("ARQ: a data frame lost in a fade is repeated and delivered once") {
     CHECK_MESSAGE(repeatedDataFrame(l.a), sentList(l.a));
 }
 
-TEST_CASE("ARQ: a lost ACK makes the ISS repeat; the IRS ACKs again without duplicating data") {
+TEST_CASE("ARQ: a lost ACK makes the ISS repeat, and the IRS ACKs again without duplicating data") {
     Link l(stationSettings("W1AW"), stationSettings("K1ABC"));
     const auto data = payload(256, 6);
     REQUIRE(l.connect(data));
@@ -109,7 +109,7 @@ TEST_CASE("FEC broadcast reaches a monitoring station") {
     CHECK(std::ranges::any_of(l.b.host.otherData, [](const std::string& d) { return d.starts_with("IDF"); }));
 }
 
-TEST_CASE("LISTEN during a session ends it with the queue purged; RESTOREBUFFER recovers it") {
+TEST_CASE("LISTEN during a session ends it with the queue purged, and RESTOREBUFFER recovers it") {
     Link l(stationSettings("W1AW"), stationSettings("K1ABC"));
     REQUIRE(l.connect(payload(2000, 8)));
     REQUIRE(l.a.modem.outbound().queued() > 0);

@@ -32,7 +32,7 @@ const RadioPtt::TimePoint t0 = RadioPtt::TimePoint{} + 1h;
 
 }  // namespace
 
-TEST_CASE("Rig: VOX needs no port; nothing is keyed") {
+TEST_CASE("Rig: VOX needs no port, and nothing is keyed") {
     FakeSerial serial;
     RadioPtt radio(serial.opener());
     std::string error;

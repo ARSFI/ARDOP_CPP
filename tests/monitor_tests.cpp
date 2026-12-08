@@ -206,7 +206,7 @@ TEST_CASE("Monitor: BUSYDET 0 shows Busy Det Disabled with each BUSY FALSE") {
     CHECK(l.a.host.saw("BUSY FALSE"));
 }
 
-TEST_CASE("Monitor: no sink, no events; a sink set later starts receiving") {
+TEST_CASE("Monitor: no sink, no events, and a sink set later starts receiving") {
     Link l(stationSettings("W1AW"), stationSettings("K1ABC"));
     REQUIRE(l.a.modem.sendArqConnectRequest("W1AW", "K1ABC"));
     l.run(1s);

@@ -180,7 +180,7 @@ TEST_CASE("ardop-tnc: --keep-listening without a host ends the session and stops
     CHECK(bench.b.modem().connected());
 }
 
-TEST_CASE("ardop-tnc: CLOSE ends the TNC; the codec starts on time or on CODEC TRUE") {
+TEST_CASE("ardop-tnc: CLOSE ends the TNC, and the codec starts on time or on CODEC TRUE") {
     protocol::TimePoint t = protocol::TimePoint{} + 24h;
     audio::PacedAudioPort port([&] { return t; });
     tnc::EngineOptions o;
@@ -688,7 +688,7 @@ TEST_CASE("ardop-tnc: the radio form's Save reopens the radio's ports, or with r
     e.shutdown();
 }
 
-TEST_CASE("ardop-tnc: the GUI's own INI file is read when there is one; --ini must exist") {
+TEST_CASE("ardop-tnc: the GUI's own INI file is read when there is one, and --ini must exist") {
     const auto dir = std::filesystem::temp_directory_path() / "ardop-ini-test";
     std::filesystem::create_directories(dir);
     const auto path = (dir / "ARDOP_Win TNC.ini").string();
