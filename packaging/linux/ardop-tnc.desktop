@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ARDOP TNC
+GenericName=ARDOP TNC
+Comment=ARDOP sound-card modem (TNC) for Winlink, Pat and other hosts
+Exec=ardop-gui
+Icon=ardop-tnc
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=ARDOP;TNC;Winlink;HF;modem;

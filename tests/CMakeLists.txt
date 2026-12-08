@@ -67,3 +67,11 @@ if(UNIX AND ARDOP_BASH AND Python3_Interpreter_FOUND)
              COMMAND "${ARDOP_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/packaging/notices_test.sh"
                      "${Python3_EXECUTABLE}" "${CMAKE_COMMAND}" "${PROJECT_SOURCE_DIR}")
 endif()
+
+# The packages' SBOM generator (scripts/packaging/cyclonedx_sbom.py) on
+# stand-in package trees.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sbom_script
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/packaging/sbom_test.py"
+                     "${PROJECT_SOURCE_DIR}/scripts/packaging/cyclonedx_sbom.py")
+endif()

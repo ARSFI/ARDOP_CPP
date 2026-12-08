@@ -82,7 +82,9 @@ jobs:
   # offscreen with null audio and keeps a snapshot of the window and the
   # setup form and the accessibility tree, to compare the platforms.  Then
   # it builds the unsigned package (cmake/ArdopPackaging.cmake: DMG, ZIP,
-  # or the headless tar.gz on Linux), starts what it unpacks and keeps it
+  # or on Linux the headless tar.gz and the GUI's AppImage) with its SBOM,
+  # checks the SBOMs against the CycloneDX schema, starts what it unpacks
+  # and keeps it
   # (Windows: also the ARDOP_Win.exe launcher in a stand-in Winlink Express
   # folder).
   gui:
@@ -110,7 +112,13 @@ jobs:
             exe: build/ci/apps/ardop-gui/ardop-gui
             cc: gcc-14
             cxx: g++-14
-            apt: libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1
+            # The rest: what Qt's xcb platform plugin needs, for linuxdeploy
+            # to find and put in the AppImage; xvfb to start the AppImage.
+            apt: >-
+              libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1
+              libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
+              libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+              libxkbcommon-x11-0 xvfb
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
@@ -179,13 +187,58 @@ jobs:
         run: |
           cpack --config build/${{ matrix.preset }}/CPackConfig.cmake -C Release -B packages
           ls -l packages
+      # Linux: the GUI as an AppImage (scripts/packaging/make-appimage.sh),
+      # with linuxdeploy pinned by SHA-256, started on a virtual X display
+      # (its xcb plugin, as on a desktop) with null audio.
+      - name: AppImage
+        if: matrix.name == 'Linux'
+        timeout-minutes: 10
+        env:
+          LINUXDEPLOY_URL: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+          LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+        run: |
+          export LINUXDEPLOY="$RUNNER_TEMP/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o "$LINUXDEPLOY" "$LINUXDEPLOY_URL"
+          echo "$LINUXDEPLOY_SHA256  $LINUXDEPLOY" | sha256sum -c -
+          chmod +x "$LINUXDEPLOY"
+          scripts/packaging/make-appimage.sh build/${{ matrix.preset }} packages
+          ls -l packages/*.AppImage*
+          (cd packages && sha256sum -c ardop-cpp-*.AppImage.sha256)
+          # Qt's notices and the LGPL texts are inside it.
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/packages/ardop-cpp-*.AppImage --appimage-extract > /dev/null)
+          ls "$RUNNER_TEMP"/squashfs-root/usr/share/doc/*/licenses/Qt-third-party.md \
+             "$RUNNER_TEMP"/squashfs-root/usr/share/doc/*/licenses/LGPL-3.0.txt
+          : > appimage.ini
+          APPIMAGE_EXTRACT_AND_RUN=1 ARDOP_GUI_SNAPSHOT="$PWD/package-Linux-AppImage.png:4" \
+            xvfb-run -a -s '-screen 0 1280x1024x24' \
+            packages/ardop-cpp-*.AppImage --audio null --port 8610 --ini appimage.ini --log package-Linux-AppImage.log
+          ls -l package-Linux-AppImage.png
+      # Each package's CycloneDX SBOM (cmake/ArdopSbom.cmake), beside it and
+      # inside it, and the AppImage's (beside it), against the CycloneDX 1.6
+      # schema.
+      - name: Check the SBOM
+        run: |
+          python -m pip install -q 'cyclonedx-python-lib[json-validation]==11.*'
+          python - packages/ardop-cpp-*.cdx.json <<'EOF'
+          import json, sys
+          from cyclonedx.schema import SchemaVersion
+          from cyclonedx.validation.json import JsonStrictValidator
+          for path in sys.argv[1:]:
+              text = open(path, encoding="utf-8").read()
+              error = JsonStrictValidator(SchemaVersion.V1_6).validate_str(text)
+              if error:
+                  sys.exit(f"{path}: {error}")
+              kinds = {}
+              for c in json.loads(text)["components"]:
+                  kinds[c["type"]] = kinds.get(c["type"], 0) + 1
+              print(f"{path}: valid CycloneDX 1.6; {kinds}")
+          EOF
       # Start what a user would: the packaged programs, on the runner's own
       # display (Windows and macOS have one; the package has no offscreen
       # platform plugin), with null audio.
       # The Qt notices (cmake/ArdopQtNotices.cmake): generated from the
       # deployed Qt's SBOM, not the stand-in a Qt without one gets.
       - name: Check the Qt notices
-        if: matrix.name != 'Linux'
         run: |
           notices=build/${{ matrix.preset }}/apps/ardop-gui/licenses/Qt-third-party.md
           head -20 "$notices"
@@ -221,7 +274,8 @@ jobs:
               ls -l launcher-*.png we/Logs/ARDOP_TNC_*.log "we/ARDOP_Win TNC.ini"
               cp we/Logs/ARDOP_TNC_*.log launcher-${{ matrix.name }}.log
               pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Restore "$(cygpath -w "$PWD/we")"
-              cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target ;;
+              cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target
+              cmp "$root/ardop-cpp.cdx.json" packages/ardop-cpp-*.zip.cdx.json ;;
             macOS)
               hdiutil attach -nobrowse -mountpoint unpacked packages/ardop-cpp-*.dmg
               unpacked/bin/ardop-tnc --help | head -1
@@ -230,13 +284,15 @@ jobs:
               codesign --verify --deep "unpacked/ARDOP TNC.app"
               : > package.ini
               "unpacked/ARDOP TNC.app/Contents/MacOS/ARDOP TNC" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
+              cmp unpacked/ardop-cpp.cdx.json packages/ardop-cpp-*.dmg.cdx.json
               hdiutil detach unpacked
               ls -l package-*.png ;;
             Linux)
               tar -xzf packages/ardop-cpp-*.tar.gz -C unpacked
               root=$(echo unpacked/ardop-cpp-*)
               "$root/bin/ardop-tnc" --help | head -1
-              ls "$root/share/ardop-cpp/systemd/ardop-tnc.service" "$root/share/doc"/*/LICENSE.md ;;
+              ls "$root/share/ardop-cpp/systemd/ardop-tnc.service" "$root/share/doc"/*/LICENSE.md
+              cmp "$root/share/doc"/*/ardop-cpp.cdx.json packages/ardop-cpp-*.tar.gz.cdx.json ;;
           esac
       - name: Keep the package
         uses: actions/upload-artifact@v4
@@ -251,8 +307,8 @@ jobs:
 
   # A release or beta tag (v1.0.0-beta.1; configure has checked that it
   # matches the version in CMakeLists.txt): once every job above has
-  # passed, a draft GitHub release with the three packages and their
-  # checksums (scripts/release/draft-release.sh).  A draft is seen only by
+  # passed, a draft GitHub release with the four packages, their
+  # checksums and SBOMs (scripts/release/draft-release.sh).  A draft is seen only by
   # the repository's writers until one of them publishes it.
   release:
     name: Draft release

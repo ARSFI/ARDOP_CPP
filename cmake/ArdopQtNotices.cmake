@@ -9,10 +9,15 @@
 # (ArdopCheckQtModules.cmake).
 #
 # Call after find_package(Qt6), from the directory that found it (its
-# QT6_INSTALL_* variables are directory-scoped).
+# QT6_INSTALL_* variables are directory-scoped).  EXCLUDE_FROM_ALL keeps
+# the component out of a plain install (Linux's "appimage" component).
 
 function(ardop_install_qt_notices)
-    cmake_parse_arguments(ARG "" "DESTINATION;COMPONENT;CHECK_DIR" "" ${ARGN})
+    cmake_parse_arguments(ARG "EXCLUDE_FROM_ALL" "DESTINATION;COMPONENT;CHECK_DIR" "" ${ARGN})
+    set(_exclude "")
+    if(ARG_EXCLUDE_FROM_ALL)
+        set(_exclude EXCLUDE_FROM_ALL)
+    endif()
 
     # Qt installs its SBOM under <prefix>/sbom; distributions that move the
     # architecture-independent data (Homebrew: share/qt) put it there.
@@ -79,9 +84,9 @@ function(ardop_install_qt_notices)
         set(_sboms "")
     endif()
 
-    install(FILES "${_out}" DESTINATION "${ARG_DESTINATION}" COMPONENT ${ARG_COMPONENT})
+    install(FILES "${_out}" DESTINATION "${ARG_DESTINATION}" COMPONENT ${ARG_COMPONENT} ${_exclude})
     if(_sboms)
-        install(FILES ${_sboms} DESTINATION "${ARG_DESTINATION}/qt-sbom" COMPONENT ${ARG_COMPONENT})
+        install(FILES ${_sboms} DESTINATION "${ARG_DESTINATION}/qt-sbom" COMPONENT ${ARG_COMPONENT} ${_exclude})
     endif()
 
     # After deployment: nothing GPL-only among what was copied.
@@ -93,5 +98,5 @@ function(ardop_install_qt_notices)
         if(NOT rc EQUAL 0)
             message(FATAL_ERROR \"GPL-only Qt modules were deployed (see above)\")
         endif()
-    " COMPONENT ${ARG_COMPONENT})
+    " COMPONENT ${ARG_COMPONENT} ${_exclude})
 endfunction()

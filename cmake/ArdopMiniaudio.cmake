@@ -5,9 +5,14 @@
 
 include(FetchContent)
 
+# The pin, also for the packages' SBOM (cmake/ArdopSbom.cmake).
+set(ARDOP_MINIAUDIO_VERSION "0.11.26" CACHE INTERNAL "")
+set(ARDOP_MINIAUDIO_URL "https://github.com/mackron/miniaudio/archive/refs/tags/${ARDOP_MINIAUDIO_VERSION}.tar.gz" CACHE INTERNAL "")
+set(ARDOP_MINIAUDIO_SHA256 "838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600" CACHE INTERNAL "")
+
 FetchContent_Declare(miniaudio
-    URL      https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz
-    URL_HASH SHA256=838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600
+    URL      ${ARDOP_MINIAUDIO_URL}
+    URL_HASH SHA256=${ARDOP_MINIAUDIO_SHA256}
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     # Not its own CMakeLists (it builds examples and extras): no subdirectory.
     SOURCE_SUBDIR do-not-add)

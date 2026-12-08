@@ -84,6 +84,7 @@ for now. They are built by CI (the GUI jobs) as artifacts:
 | macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.1-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
 | Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them; `bin/ARDOP_Win.exe` and `bin/use-ardop-cpp.ps1`, to run ardop-cpp in place of ARDOP_Win in Winlink Express ([docs/INTEROP.md](docs/INTEROP.md)); notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
+| Linux | `ardop-cpp-<version>-Linux-x86_64.AppImage` | `ardop-gui` with its Qt libraries and the X11 (xcb) platform plugin, by Qt's own deployment and `linuxdeploy` (`scripts/packaging/make-appimage.sh`, not CPack); runs on Wayland desktops through XWayland; notices |
 
 ```bash
 cmake --preset release -B build/package -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH=<Qt>
@@ -94,10 +95,13 @@ cpack --config build/package/CPackConfig.cmake -B build/package/packages
 A build of a release or beta tag (`v1.0.0-beta.1`) must match the version
 in CMakeLists.txt, `project(VERSION)` plus `ARDOP_VERSION_PRERELEASE`
 (configure stops otherwise); other builds are named
-`<version>-<git describe>`. Each package has a `.sha256` beside it.
+`<version>-<git describe>`. Each package has a `.sha256` beside it, and a
+CycloneDX SBOM (`.cdx.json`: every file in the package with its SHA-256,
+the Qt modules, and the third-party code compiled in), which is also
+inside the package (`cmake/ArdopSbom.cmake`).
 Pushing a release or beta tag makes CI, once every job has passed, put
-the three packages and their `.sha256` files in a draft GitHub release
-(a pre-release for a beta), with their checksums in its notes
+the four packages and their `.sha256` and `.cdx.json` files in a draft
+GitHub release (a pre-release for a beta), with their checksums in its notes
 (`scripts/release/draft-release.sh`); someone with write access then
 publishes it by hand.
 Homebrew's Qt makes a working but larger bundle (its plugins pull in more
