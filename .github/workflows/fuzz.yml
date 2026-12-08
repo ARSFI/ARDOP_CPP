@@ -1,0 +1,73 @@
+name: Fuzz
+
+# libFuzzer on the parts a host or the radio channel feeds (fuzz/): the host
+# link's framers and command set, Reed-Solomon block correction, and the
+# receive path on raw audio, each with AddressSanitizer and UBSan, nightly
+# and on demand.  Every CI build already replays the seed corpus
+# (fuzz/corpus; ctest's fuzz_*_seeds).  A crash leaves its input as an
+# artifact: add it to fuzz/corpus/<target>/ with the fix.
+
+on:
+  schedule:
+    - cron: "43 6 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        default: "600"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: fuzz_${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: host_framers
+            max_len: 4096
+          - target: host_commands
+            max_len: 4096
+          - target: reed_solomon
+            max_len: 1024
+          # The seeds are WAVs of up to a few seconds (12 kHz, 16-bit).
+          - target: receive
+            max_len: 400000
+    env:
+      CC: clang-19
+      CXX: clang++-19
+      SECONDS_PER_TARGET: ${{ inputs.seconds || '600' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Clang and libFuzzer
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang-19 libclang-rt-19-dev
+      - name: Configure
+        run: cmake --preset fuzz
+      - name: Build
+        run: cmake --build --preset fuzz --parallel --target fuzz_${{ matrix.target }}
+      - name: Seed corpus
+        run: |
+          mkdir -p corpus findings
+          if [ "${{ matrix.target }}" = receive ]; then
+            cp tests/vectors/ardop_win/*.wav corpus/
+          else
+            cp fuzz/corpus/${{ matrix.target }}/* corpus/
+          fi
+          ls corpus | wc -l
+      - name: Fuzz
+        run: |
+          build/fuzz/fuzz/fuzz_${{ matrix.target }} corpus \
+            -max_total_time="$SECONDS_PER_TARGET" -max_len=${{ matrix.max_len }} \
+            -timeout=25 -rss_limit_mb=4096 -print_final_stats=1 \
+            -artifact_prefix=findings/
+      - name: Keep what it found
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}-findings
+          path: findings/
+          if-no-files-found: warn

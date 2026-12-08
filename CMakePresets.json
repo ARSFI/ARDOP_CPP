@@ -44,6 +44,20 @@
       "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },
     {
+      "name": "fuzz",
+      "displayName": "libFuzzer targets with AddressSanitizer + UBSan (Clang)",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "ARDOP_BUILD_TESTS": "OFF",
+        "ARDOP_BUILD_APPS": "OFF",
+        "ARDOP_FUZZING": "ON",
+        "ARDOP_SANITIZERS": "address;undefined",
+        "ARDOP_WARNINGS_AS_ERRORS": "ON"
+      },
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
       "name": "tsan",
       "displayName": "Debug with ThreadSanitizer",
       "inherits": "debug",
@@ -57,7 +71,8 @@
     { "name": "ci",              "configurePreset": "ci",              "configuration": "Release" },
     { "name": "macos-universal", "configurePreset": "macos-universal", "configuration": "Release" },
     { "name": "asan",            "configurePreset": "asan",            "configuration": "Debug" },
-    { "name": "tsan",            "configurePreset": "tsan",            "configuration": "Debug" }
+    { "name": "tsan",            "configurePreset": "tsan",            "configuration": "Debug" },
+    { "name": "fuzz",            "configurePreset": "fuzz",            "configuration": "RelWithDebInfo" }
   ],
   "testPresets": [
     { "name": "debug",           "configurePreset": "debug",           "configuration": "Debug",   "output": { "outputOnFailure": true } },
