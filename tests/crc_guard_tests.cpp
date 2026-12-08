@@ -141,7 +141,7 @@ ReceiveSettings guarded() {
 
 // ---- Blocks ---------------------------------------------------------------
 
-TEST_CASE("RS isCodeword: an encoded block is a codeword; one changed byte anywhere is not") {
+TEST_CASE("RS isCodeword: an encoded block is a codeword, and with one byte changed anywhere it is not") {
     const auto block = makeBlock(kCase1Car2, 64, 32, 0x51);
     ReedSolomon8 rs;
     rs.setMaxCorrections(16);
@@ -155,7 +155,7 @@ TEST_CASE("RS isCodeword: an encoded block is a codeword; one changed byte anywh
     CHECK_FALSE(ReedSolomon8{}.isCodeword(block));  // t not set
 }
 
-TEST_CASE("Bench block 1 (7Y5IZLTHAK38): six symbol errors the CRC misses; the guard corrects them") {
+TEST_CASE("Bench block 1 (7Y5IZLTHAK38): six symbol errors the CRC misses, which the guard corrects") {
     const auto sent = makeBlock(kCase1Car2, 64, 32, 0x51);
     const auto got = damaged(sent, kCase1Errors);
     // The escape: the damaged block's CRC still checks.
