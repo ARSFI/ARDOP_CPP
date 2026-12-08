@@ -15,8 +15,10 @@ namespace ardop::gui {
 
 using form::check;
 using form::combo;
+using form::kNameIniFile;
 using form::note;
 using form::qs;
+using form::saveButtonText;
 using form::ss;
 
 RadioDialog::RadioDialog(const tnc::RadioSetup& s, const QString& model, const QStringList& ports, QWidget* parent)
@@ -73,15 +75,20 @@ RadioDialog::RadioDialog(const tnc::RadioSetup& s, const QString& model, const Q
     connect(ctrlPort_, &QComboBox::currentTextChanged, this, [this] { updateControlLines(); });
     updateControlLines();
 
-    auto* modelLabel = new QLabel(tr("Radio model (from the ini file): %1").arg(model), this);
+    auto* modelLabel = new QLabel(
+        (kNameIniFile ? tr("Radio model (from the ini file): %1") : tr("Radio model (saved setting): %1")).arg(model),
+        this);
     modelLabel->setTextInteractionFlags(Qt::TextSelectableByKeyboard | Qt::TextSelectableByMouse);
 
-    auto* scope = note(this, tr("This TNC keys PTT only (VOX, or RTS/DTR on a serial port). The radio model and its "
-                                "CAT settings are kept from the ini file but not used: the host program controls "
-                                "the radio."));
+    auto* scope = note(this, kNameIniFile ? tr("This TNC keys PTT only (VOX, or RTS/DTR on a serial port). The radio "
+                                               "model and its CAT settings are kept from the ini file but not used: "
+                                               "the host program controls the radio.")
+                                          : tr("This TNC keys PTT only (VOX, or RTS/DTR on a serial port). The radio "
+                                               "model and its CAT settings are kept with the saved settings but not "
+                                               "used: the host program controls the radio."));
 
     auto* buttons = new QDialogButtonBox(this);
-    auto* save = buttons->addButton(tr("Save to ini File"), QDialogButtonBox::AcceptRole);
+    auto* save = buttons->addButton(saveButtonText(), QDialogButtonBox::AcceptRole);
     save->setDefault(true);
     buttons->addButton(tr("Abandon Edits/Close"), QDialogButtonBox::RejectRole);
     connect(buttons, &QDialogButtonBox::accepted, this, &RadioDialog::accept);
