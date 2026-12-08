@@ -1,0 +1,49 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: qtbase-6.99.0
+Creator: Organization: TheQtCompany
+
+PackageName: qtbase
+SPDXID: SPDXRef-Package-qtbase
+PackageVersion: 6.99.0
+PackageLicenseConcluded: LicenseRef-Qt-Commercial OR LGPL-3.0-only
+PackageCopyrightText: <text>Copyright (C) The Qt Company Ltd.</text>
+
+PackageName: Core_Attribution_tinycbor
+SPDXID: SPDXRef-Package-tinycbor
+PackageDownloadLocation: https://github.com/intel/tinycbor/archive/v7.1/tinycbor-7.1.tar.gz
+PackageVersion: 7.1
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: <text>Copyright (C) 2015-2026 Intel Corporation</text>
+PackageComment: <text>
+CMake target name: Core_Attribution_tinycbor
+    Id: tinycbor
+    Name: TinyCBOR
+    Qt usage: Used for QCborStreamReader and QCborStreamWriter.
+    License: MIT License
+</text>
+
+PackageName: BundledFreetype
+SPDXID: SPDXRef-Package-freetype
+PackageDownloadLocation: NOASSERTION
+PackageVersion: unknown
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: <text>Copyright 1996-2026 David Turner, Robert Wilhelm,
+and Werner Lemberg.</text>
+PackageComment: <text>
+    Name: FreeType
+    License: FreeType License (FTL) or GNU General Public License v2.0
+</text>
+
+PackageName: Test_Attribution_catch2
+SPDXID: SPDXRef-Package-catch2
+PackageVersion: 3.0
+PackageLicenseConcluded: BSL-1.0
+PackageCopyrightText: <text>Copyright (c) 2010 Two Blue Cubes Ltd.</text>
+
+PackageName: Widgets
+SPDXID: SPDXRef-Package-Widgets
+PackageLicenseConcluded: LicenseRef-Qt-Commercial OR LGPL-3.0-only

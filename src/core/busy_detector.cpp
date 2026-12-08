@@ -1,5 +1,9 @@
 // Port of FFT.FourierTransform, BusyDetector.vb (BusyDetect3, SortSignals2,
 // ClearBusy) and the DSP of Main.UpdateBusyDetector (ARDOP_Win 1.0.2.9).
+//
+// FFT.vb's FourierTransform is Murphy McCauley's VB FFT Release 2-B (1999),
+// based on Don Cross's fourier.pas, adapted in ARDOP by Rick Muething, KN6KB
+// (credited in THIRD_PARTY_NOTICES.md, as ARDOP_Win's Acknowledgments do).
 
 #include "ardop/core/busy_detector.hpp"
 

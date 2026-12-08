@@ -166,6 +166,17 @@ jobs:
       # Start what a user would: the packaged programs, on the runner's own
       # display (Windows and macOS have one; the package has no offscreen
       # platform plugin), with null audio.
+      # The Qt notices (cmake/ArdopQtNotices.cmake): generated from the
+      # deployed Qt's SBOM, not the stand-in a Qt without one gets.
+      - name: Check the Qt notices
+        if: matrix.name != 'Linux'
+        run: |
+          notices=build/${{ matrix.preset }}/apps/ardop-gui/licenses/Qt-third-party.md
+          head -20 "$notices"
+          if grep -q ARDOP_QT_ATTRIBUTIONS_MISSING "$notices"; then
+            echo "::error::No Qt SBOM in $QT_ROOT_DIR: the package has no Qt third-party notices"
+            exit 1
+          fi
       - name: Start the packaged TNC
         timeout-minutes: 3
         env:
@@ -176,6 +187,7 @@ jobs:
             Windows)
               7z x -ounpacked packages/ardop-cpp-*.zip > /dev/null
               root=$(echo unpacked/ardop-cpp-*)
+              ls "$root/licenses/Qt-third-party.md" "$root/licenses/LGPL-3.0.txt" "$root"/licenses/qt-sbom/qtbase-*.spdx
               "$root/bin/ardop-tnc.exe" --help | head -1
               : > package.ini
               "$root/bin/ardop-gui.exe" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
@@ -197,6 +209,7 @@ jobs:
             macOS)
               hdiutil attach -nobrowse -mountpoint unpacked packages/ardop-cpp-*.dmg
               unpacked/bin/ardop-tnc --help | head -1
+              ls unpacked/licenses/Qt-third-party.md unpacked/licenses/LGPL-3.0.txt unpacked/licenses/qt-sbom/qtbase-*.spdx
               plutil -extract NSMicrophoneUsageDescription raw "unpacked/ARDOP TNC.app/Contents/Info.plist"
               codesign --verify --deep "unpacked/ARDOP TNC.app"
               : > package.ini

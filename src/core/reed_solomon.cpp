@@ -1,5 +1,17 @@
 // Port of ReedSoloman8.vb generate_gf / gen_poly / encode_rs / RSEncode /
 // decode_rs / RSDecode.
+//
+// Reed-Solomon coder by Simon Rockliff, University of Adelaide (1989/1991),
+// translated to VB by Rick Muething, KN6KB, for ARDOP.  Rockliff's notice,
+// which ReedSoloman8.vb retains and so must this file:
+//
+//   This program may be freely modified and/or given to whoever wants it.
+//   A condition of such distribution is that the author's contribution be
+//   acknowledged by his name being left in the comments heading the program,
+//   however no responsibility is accepted for any financial or other loss which
+//   may result from some unforseen errors or malfunctioning of the program
+//   during use.
+//   Simon Rockliff, 26th June 1991
 
 #include "ardop/core/reed_solomon.hpp"
 
