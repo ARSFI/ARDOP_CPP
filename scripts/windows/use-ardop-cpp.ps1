@@ -30,10 +30,14 @@ product, version and SHA-256 afterwards.
 param(
     [Parameter(Mandatory, ParameterSetName = 'Install')][string[]]$Install,
     [Parameter(Mandatory, ParameterSetName = 'Restore')][string[]]$Restore,
-    # The ARDOP_CPP program the launcher starts (ardop-gui.exe or ardop-tnc.exe).
-    [Parameter(ParameterSetName = 'Install')][string]$Program = (Join-Path $PSScriptRoot 'ardop-gui.exe')
+    # The ARDOP_CPP program the launcher starts (ardop-gui.exe or ardop-tnc.exe;
+    # default: ardop-gui.exe beside this script).
+    [Parameter(ParameterSetName = 'Install')][string]$Program
 )
 $ErrorActionPreference = 'Stop'
+# The default is set here, not in param(): Windows PowerShell 5.1 started
+# with "powershell -File" leaves $PSScriptRoot empty in parameter defaults.
+if (-not $Program) { $Program = Join-Path $PSScriptRoot 'ardop-gui.exe' }
 
 $backupName = 'ARDOP_Win.exe.before-ardop-cpp'
 $targetName = 'ardop-cpp.target'
