@@ -57,6 +57,18 @@ if(APPLE OR WIN32)
         NO_TRANSLATIONS
         NO_UNSUPPORTED_PLATFORM_ERROR)
     install(SCRIPT "${ardop_gui_deploy}" COMPONENT gui)
+    # The deploy tools copy every input-context plugin the Qt install has.
+    # Qt Virtual Keyboard's (a GPL-only module, plan 02 B2; and of no use to
+    # a desktop TNC) comes along when that module is installed, as in
+    # Homebrew's Qt: remove it before signing and before the GPL check.
+    install(CODE [[
+        file(GLOB_RECURSE vkb "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/*virtualkeyboard*")
+        list(FILTER vkb INCLUDE REGEX "/platforminputcontexts/")
+        if(vkb)
+            message(STATUS "Removing Qt Virtual Keyboard's plugin (GPL-only): ${vkb}")
+            file(REMOVE ${vkb})
+        endif()
+    ]] COMPONENT gui)
     if(APPLE)
         # Deployment rewrites the binaries' library paths, which voids the
         # linker's signatures, and Qt's macdeployqt does not always sign
@@ -70,4 +82,9 @@ if(APPLE OR WIN32)
             endif()
         ]] COMPONENT gui)
     endif()
+    # Qt's third-party notices beside the LGPL texts (licenses/, the
+    # package's top level on macOS and Windows), and the check that
+    # nothing GPL-only was deployed (cmake/ArdopQtNotices.cmake).
+    include(ArdopQtNotices)
+    ardop_install_qt_notices(DESTINATION licenses COMPONENT gui CHECK_DIR .)
 endif()

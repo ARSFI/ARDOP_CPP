@@ -57,3 +57,12 @@ if(UNIX AND ARDOP_BASH)
              COMMAND "${ARDOP_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/release/draft_release_test.sh"
                      "${PROJECT_SOURCE_DIR}/scripts/release/draft-release.sh")
 endif()
+
+# The GUI packages' Qt notices and GPL-only module check
+# (cmake/ArdopQtNotices.cmake), on a fixture SBOM and stand-in folders.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(UNIX AND ARDOP_BASH AND Python3_Interpreter_FOUND)
+    add_test(NAME qt_notices
+             COMMAND "${ARDOP_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/packaging/notices_test.sh"
+                     "${Python3_EXECUTABLE}" "${CMAKE_COMMAND}" "${PROJECT_SOURCE_DIR}")
+endif()
