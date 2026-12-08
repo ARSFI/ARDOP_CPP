@@ -2,9 +2,11 @@
 #   macOS    DMG: ARDOP TNC.app (Qt frameworks inside), bin/ardop-tnc, notices
 #   Windows  ZIP: bin/ardop-gui.exe, bin/ardop-tnc.exe, the Qt and MSVC
 #            runtime DLLs beside them, notices
-#   Linux    tar.gz: bin/ardop-tnc, a systemd user unit, notices
-# Each holds a CycloneDX SBOM, which is also put beside it
-# (cmake/ArdopSbom.cmake).
+#   Linux    tar.gz: bin/ardop-tnc, a systemd user unit, notices; and,
+#            not through CPack, an AppImage of the GUI with its Qt
+#            (scripts/packaging/make-appimage.sh)
+# Each CPack package holds a CycloneDX SBOM, which is also put beside it
+# (cmake/ArdopSbom.cmake); the AppImage's is beside it only.
 # Build with `cmake --build <dir> --target package` (or cpack).  Signing,
 # notarisation and installers proper are later slices.
 
@@ -39,6 +41,13 @@ if(ARDOP_BUILD_GUI AND (APPLE OR WIN32))
             "${PROJECT_SOURCE_DIR}/docs/licenses/GPL-3.0.txt"
         DESTINATION "${ARDOP_DOC_DIR}/licenses"
         COMPONENT docs)
+elseif(ARDOP_BUILD_GUI)
+    # Linux: the Qt libraries are in the AppImage, not the tar.gz.
+    install(FILES
+            "${PROJECT_SOURCE_DIR}/docs/licenses/LGPL-3.0.txt"
+            "${PROJECT_SOURCE_DIR}/docs/licenses/GPL-3.0.txt"
+        DESTINATION "${ARDOP_DOC_DIR}/licenses"
+        COMPONENT appimage EXCLUDE_FROM_ALL)
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -93,8 +102,14 @@ set(CPACK_PACKAGE_CHECKSUM SHA256)
 if(NOT APPLE)
     set(CPACK_STRIP_FILES ON)
 endif()
-# One package with everything installed (no per-component archives).
+# One package with everything installed (no per-component archives), but
+# not the AppImage's component: CPack installs each component by name, and
+# would otherwise put the GUI without its Qt in the Linux tar.gz.
 set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
+get_cmake_property(ARDOP_INSTALL_COMPONENTS COMPONENTS)
+list(REMOVE_ITEM ARDOP_INSTALL_COMPONENTS appimage)
+set(CPACK_COMPONENTS_ALL ${ARDOP_INSTALL_COMPONENTS})
+
 # The SBOM, which CPack makes in and beside each package.
 include(ArdopSbom)
 include(CPack)

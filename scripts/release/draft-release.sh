@@ -8,12 +8,13 @@
 # package job of the tag has passed.  It needs gh, signed in with leave to
 # write the repository's contents (GH_TOKEN, and GH_REPO outside a clone).
 #
-# It checks that the folder holds the three platforms' packages for the
-# tag's version (cmake/ArdopPackaging.cmake names them), each with its
-# .sha256 and matching it, and its SBOM (.cdx.json, cmake/ArdopSbom.cmake).
-# Then it creates the draft, marked as a pre-release for a beta
-# (v1.0.0-beta.1), or, when a draft for the tag is already there (a
-# re-run), replaces its files and notes.  A published
+# It checks that the folder holds the three platforms' packages and the
+# Linux AppImage for the tag's version (cmake/ArdopPackaging.cmake and
+# scripts/packaging/make-appimage.sh name them), each with its .sha256
+# and matching it, and its SBOM (.cdx.json: cmake/ArdopSbom.cmake, and
+# make-appimage.sh for the AppImage).  Then it creates the draft, marked
+# as a pre-release for a beta (v1.0.0-beta.1), or, when a draft for the
+# tag is already there (a re-run), replaces its files and notes.  A published
 # release is never changed.  Only those who can write to the repository
 # see a draft, until one of them publishes it on GitHub.
 #
@@ -38,7 +39,7 @@ sha256() {
 
 # The packages, and for each its .sha256 ("<hash>  <file name>", as CPack
 # writes it; a CR is ignored).
-platforms="macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz"
+platforms="macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz Linux-x86_64.AppImage"
 files=()
 rows=""
 for platform in $platforms; do

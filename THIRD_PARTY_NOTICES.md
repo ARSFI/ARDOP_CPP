@@ -42,16 +42,18 @@ credit it as above, and so does the port.
 
 ## Qt (LGPLv3)
 
-The ARDOP TNC GUI (`ARDOP TNC.app`, `ardop-gui.exe`) uses the Qt toolkit,
-Copyright (C) The Qt Company Ltd. and other contributors, under the GNU
-Lesser General Public License version 3. The LGPLv3 and the GPLv3 it builds
+The ARDOP TNC GUI (`ARDOP TNC.app`, `ardop-gui.exe`, the Linux AppImage)
+uses the Qt toolkit, Copyright (C) The Qt Company Ltd. and other
+contributors, under the GNU Lesser General Public License version 3. The LGPLv3 and the GPLv3 it builds
 on are in `licenses/LGPL-3.0.txt` and `licenses/GPL-3.0.txt` in each
 package.
 
 - Qt is linked dynamically and is unmodified. The Qt libraries in the
   package (the frameworks inside `ARDOP TNC.app/Contents/Frameworks`, the
-  `Qt6*.dll` files and plugin folders beside `ardop-gui.exe`) can be
-  replaced with a compatible build of the same Qt version.
+  `Qt6*.dll` files and plugin folders beside `ardop-gui.exe`, and
+  `usr/lib` and the plugins inside the AppImage, which
+  `--appimage-extract` unpacks) can be replaced with a compatible build of
+  the same Qt version.
 - The source of the Qt version shipped (File > About names it; the CI
   packages use Qt 6.10.2) is at
   <https://download.qt.io/official_releases/qt/> and

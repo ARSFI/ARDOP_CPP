@@ -34,6 +34,10 @@ set_target_properties(ardop-gui PROPERTIES
     MACOSX_BUNDLE_INFO_STRING "ARDOP TNC ${ARDOP_PACKAGE_VERSION} (${ARDOP_PROTOCOL})"
     MACOSX_BUNDLE_COPYRIGHT "Copyright 2014-2026 ARSFI and the ARDOP contributors. MIT licence."
     WIN32_EXECUTABLE TRUE)
+if(UNIX AND NOT APPLE)
+    # The AppImage (scripts/packaging/make-appimage.sh) keeps Qt in usr/lib.
+    set_target_properties(ardop-gui PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+endif()
 if(APPLE)
     # The installed bundle finds Qt in its own Frameworks folder (where
     # macdeployqt copies it); not every macdeployqt rewrites the @rpath
@@ -45,9 +49,42 @@ endif()
 target_link_libraries(ardop-gui PRIVATE ardop::tnc_engine ardop::display ardop::core ardop::options Qt6::Widgets)
 
 # Packages (cmake/ArdopPackaging.cmake): the app and, beside it, the Qt
-# libraries it needs (macdeployqt / windeployqt at install time).  Linux
-# packages carry only the headless ardop-tnc until the AppImage is decided.
-if(APPLE OR WIN32)
+# libraries it needs (macdeployqt / windeployqt at install time).  On Linux
+# the tar.gz carries only the headless ardop-tnc; the GUI goes in an
+# AppImage, from the "appimage" install component, which only
+# scripts/packaging/make-appimage.sh installs (CPack leaves it out).
+if(UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
+    install(TARGETS ardop-gui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT appimage EXCLUDE_FROM_ALL)
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ardop-tnc.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT appimage EXCLUDE_FROM_ALL)
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ardop-tnc.svg"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps" COMPONENT appimage EXCLUDE_FROM_ALL)
+    # Qt's own deployment (Qt 6.5+ on Linux): the Qt libraries in lib/, the
+    # plugins in plugins/, and qt.conf beside the program.  linuxdeploy then
+    # adds the other libraries they need and makes the AppImage.
+    qt_generate_deploy_app_script(
+        TARGET ardop-gui
+        OUTPUT_SCRIPT ardop_gui_deploy
+        NO_TRANSLATIONS)
+    install(SCRIPT "${ardop_gui_deploy}" COMPONENT appimage EXCLUDE_FROM_ALL)
+    # Qt's third-party notices beside the LGPL texts, and the check that
+    # nothing GPL-only was deployed, as in the macOS and Windows packages.
+    # make-appimage.sh keeps only the compose input context (Qt Virtual
+    # Keyboard's plugin, GPL-only, goes with the others), so remove that
+    # plugin here first, before the check sees it.
+    install(CODE [[
+        file(GLOB_RECURSE vkb "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/*virtualkeyboard*")
+        list(FILTER vkb INCLUDE REGEX "/platforminputcontexts/")
+        if(vkb)
+            message(STATUS "Removing Qt Virtual Keyboard's plugin (GPL-only): ${vkb}")
+            file(REMOVE ${vkb})
+        endif()
+    ]] COMPONENT appimage EXCLUDE_FROM_ALL)
+    include(ArdopQtNotices)
+    ardop_install_qt_notices(DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses" COMPONENT appimage CHECK_DIR .
+                             EXCLUDE_FROM_ALL)
+elseif(APPLE OR WIN32)
     install(TARGETS ardop-gui
         BUNDLE DESTINATION .
         RUNTIME DESTINATION bin
