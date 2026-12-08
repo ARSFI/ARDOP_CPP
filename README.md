@@ -78,6 +78,7 @@ for now. They are built by CI (the GUI jobs) as artifacts:
 |---|---|---|
 | macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.1-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
 | Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them; `bin/ARDOP_Win.exe` and `bin/use-ardop-cpp.ps1`, to run ardop-cpp in place of ARDOP_Win in Winlink Express ([docs/INTEROP.md](docs/INTEROP.md)); notices |
+| Windows on Arm | `ardop-cpp-<version>-Windows-arm64.zip` | The same, built natively for arm64 (a CI artifact for now, not in the draft release) |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
 
 ```bash

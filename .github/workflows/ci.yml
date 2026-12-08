@@ -17,6 +17,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +25,13 @@ jobs:
           - name: Windows (MSVC x64)
             os: windows-latest
             preset: ci
+          # Windows on Arm (Snapdragon laptops), natively: Windows 11 arm64
+          # runners work in private repositories since 2026-01.  Allowed
+          # to fail until it has a record, so it cannot hold up a release.
+          - name: Windows (MSVC arm64)
+            os: windows-11-arm
+            preset: ci
+            experimental: true
           - name: macOS (universal)
             os: macos-latest
             preset: macos-universal
@@ -73,6 +81,7 @@ jobs:
     name: GUI ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -82,6 +91,15 @@ jobs:
             preset: ci
             qt-arch: win64_msvc2022_64
             exe: build/ci/apps/ardop-gui/Release/ardop-gui.exe
+          # Native arm64 Qt (install-qt-action takes the windows_arm64 host
+          # on an arm64 runner): ardop-cpp-<version>-Windows-arm64.zip, kept
+          # as an artifact but not yet in the draft release.
+          - name: Windows-arm64
+            os: windows-11-arm
+            preset: ci
+            qt-arch: win64_msvc2022_arm64
+            exe: build/ci/apps/ardop-gui/Release/ardop-gui.exe
+            experimental: true
           - name: macOS
             os: macos-latest
             preset: macos-universal
@@ -173,7 +191,7 @@ jobs:
         run: |
           mkdir unpacked
           case "${{ matrix.name }}" in
-            Windows)
+            Windows*)
               7z x -ounpacked packages/ardop-cpp-*.zip > /dev/null
               root=$(echo unpacked/ardop-cpp-*)
               "$root/bin/ardop-tnc.exe" --help | head -1

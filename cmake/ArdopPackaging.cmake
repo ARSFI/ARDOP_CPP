@@ -1,7 +1,7 @@
 # Packages for the winlink.org download, unsigned for now (M6 slice 1):
 #   macOS    DMG: ARDOP TNC.app (Qt frameworks inside), bin/ardop-tnc, notices
 #   Windows  ZIP: bin/ardop-gui.exe, bin/ardop-tnc.exe, the Qt and MSVC
-#            runtime DLLs beside them, notices
+#            runtime DLLs beside them, notices (x64; CI also builds arm64)
 #   Linux    tar.gz: bin/ardop-tnc, a systemd user unit, notices
 # Build with `cmake --build <dir> --target package` (or cpack).  Signing,
 # notarisation and installers proper are later slices.
@@ -58,7 +58,16 @@ if(APPLE)
     set(CPACK_GENERATOR "DragNDrop")
     set(CPACK_DMG_VOLUME_NAME "ARDOP TNC")
 elseif(WIN32)
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    # MSVC names the target: x64, ARM64 or X86 (other compilers: the
+    # processor CMake targets).
+    set(_ardop_arch "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
+    if(NOT _ardop_arch)
+        set(_ardop_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    string(TOUPPER "${_ardop_arch}" _ardop_arch)
+    if(_ardop_arch MATCHES "ARM64|AARCH64")
+        set(ARDOP_PACKAGE_PLATFORM "Windows-arm64")
+    elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(ARDOP_PACKAGE_PLATFORM "Windows-x64")
     else()
         set(ARDOP_PACKAGE_PLATFORM "Windows-x86")
