@@ -91,6 +91,7 @@ Settings defaults() {
     s.callsign = "W1AW";
     s.gridSquare = "FN31pr";
     s.protocolMode = ProtocolMode::fec;
+    s.arqBandwidth = "500MAX";  // ARDOP_Win's default, which the harness ran with (the port's is 2000MAX)
     return s;
 }
 

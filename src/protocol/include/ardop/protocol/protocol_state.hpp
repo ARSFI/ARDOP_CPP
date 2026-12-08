@@ -32,7 +32,7 @@ enum class ProtocolMode : std::uint8_t { fec, arq };
 struct Settings {
     std::string callsign;                  // MCB.Callsign
     std::string gridSquare;                // MCB.GridSquare
-    std::string arqBandwidth = "500MAX";   // MCB.ARQBandwidth
+    std::string arqBandwidth = "2000MAX";  // MCB.ARQBandwidth (ARDOP_Win: 500MAX; docs/PORTING.md)
     int arqTimeout = 120;                  // MCB.ARQTimeout, seconds
     int arqConReqRepeats = 5;              // MCB.ARQConReqRepeats
     ProtocolMode protocolMode = ProtocolMode::fec;

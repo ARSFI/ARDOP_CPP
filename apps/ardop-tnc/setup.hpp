@@ -53,7 +53,7 @@ struct Setup {
     std::string playbackDevice;
     int leaderLength = 160;
     int trailerLength = 0;
-    std::string arqBandwidth = "500MAX";
+    std::string arqBandwidth = "2000MAX";  // ARDOP_Win: 500MAX (docs/PORTING.md)
     int driveLevel = 90;
     bool cwid = true;
     int squelch = 5;

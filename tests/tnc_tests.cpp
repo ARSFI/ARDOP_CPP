@@ -121,7 +121,7 @@ TEST_CASE("ardop-tnc: two TNCs on loopback audio, driven over TCP: connect, send
     REQUIRE(bench.runUntil([&] { return hA.saw("BUFFER " + std::to_string(message.size())); }, 1s));
 
     hA.send("ARQCALL K1ABC 5");
-    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 500") && hB.saw("CONNECTED W1AW 500"); }, 30s));
+    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 2000") && hB.saw("CONNECTED W1AW 2000"); }, 30s));
     CHECK(hA.saw("PTT TRUE"));  // keying goes to the host (no radio control)
     CHECK(hB.saw("NEWSTATE IRS"));
 
@@ -150,7 +150,7 @@ TEST_CASE("ardop-tnc: --keep-listening without a host ends the session and stops
     REQUIRE(bench.runUntil([&] { return hA.saw("PROTOCOLMODE NOW ARQ") && hB.saw("PROTOCOLMODE NOW ARQ"); }, 1s));
     hA.sendData(std::string(4000, 'x'));
     hA.send("ARQCALL K1ABC 5");
-    REQUIRE(bench.runUntil([&] { return hB.saw("CONNECTED W1AW 500") && !hB.arqData().empty(); }, 60s));
+    REQUIRE(bench.runUntil([&] { return hB.saw("CONNECTED W1AW 2000") && !hB.arqData().empty(); }, 60s));
     REQUIRE(bench.b.modem().protocolState() == protocol::ProtocolState::irs);
 
     // B's host dies mid-transfer.
@@ -165,8 +165,8 @@ TEST_CASE("ardop-tnc: --keep-listening without a host ends the session and stops
     // A new call is not answered while B has no host.
     hA.replies.clear();
     hA.send("ARQCALL K1ABC 3");
-    REQUIRE(bench.runUntil([&] { return hA.saw("NEWSTATE DISC") || hA.saw("CONNECTED K1ABC 500"); }, 60s));
-    CHECK_FALSE(hA.saw("CONNECTED K1ABC 500"));
+    REQUIRE(bench.runUntil([&] { return hA.saw("NEWSTATE DISC") || hA.saw("CONNECTED K1ABC 2000"); }, 60s));
+    CHECK_FALSE(hA.saw("CONNECTED K1ABC 2000"));
     CHECK(bench.b.modem().protocolState() == protocol::ProtocolState::disc);
 
     // The next host gets LISTEN back as it was.
@@ -175,7 +175,7 @@ TEST_CASE("ardop-tnc: --keep-listening without a host ends the session and stops
     // ... and its first call is answered and stays up (no ABORT left set).
     hA.replies.clear();
     hA.send("ARQCALL K1ABC 5");
-    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 500"); }, 60s));
+    REQUIRE(bench.runUntil([&] { return hA.saw("CONNECTED K1ABC 2000"); }, 60s));
     bench.runUntil([] { return false; }, 5s);
     CHECK(bench.b.modem().connected());
 }
@@ -698,13 +698,16 @@ TEST_CASE("ardop-tnc: the GUI's own INI file is read when there is one, and --in
     REQUIRE(c);
     CHECK(c->iniPath == path);
     CHECK(c->engine.settings.leaderLength == 160);
+    CHECK(c->engine.settings.arqBandwidth == "2000MAX");  // ARDOP_Win's is 500MAX (docs/PORTING.md)
+    CHECK(tnc::Setup{}.arqBandwidth == "2000MAX");
     {
         std::ofstream f(path, std::ios::binary);
-        f << "[ARDOP_Win TNC]\r\nLeaderLength=240\r\nTCPIP Port=8600\r\n";
+        f << "[ARDOP_Win TNC]\r\nLeaderLength=240\r\nTCPIP Port=8600\r\nARQBandwidth=500MAX\r\n";
     }
     c = tnc::parseCommandLine({"--port", "8700"}, error, path);
     REQUIRE(c);
     CHECK(c->engine.settings.leaderLength == 240);
+    CHECK(c->engine.settings.arqBandwidth == "500MAX");  // a saved setting is kept
     CHECK(c->engine.tcp.port == 8700);  // the command line wins
     CHECK_FALSE(tnc::parseCommandLine({"--ini", (dir / "missing.ini").string()}, error, path));
     std::filesystem::remove_all(dir);
