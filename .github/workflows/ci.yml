@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']  # releases and betas: the release job below
   pull_request:
 
 permissions:
@@ -218,3 +219,33 @@ jobs:
             package-*.log
             launcher-*
           if-no-files-found: error
+
+  # A release or beta tag (v1.0.0-beta.1; configure has checked that it
+  # matches the version in CMakeLists.txt): once every job above has
+  # passed, a draft GitHub release with the three packages and their
+  # checksums (scripts/release/draft-release.sh).  A draft is seen only by
+  # the repository's writers until one of them publishes it.
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, gui]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir upload
+          find dist -type f -name 'ardop-cpp-*' -exec mv -t upload {} +
+          ls -l upload
+          scripts/release/draft-release.sh "$TAG" upload
