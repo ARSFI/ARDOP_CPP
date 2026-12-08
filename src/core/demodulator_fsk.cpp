@@ -46,10 +46,11 @@ std::string formatGrid(const std::string& raw) {
 }
 
 // One block through CorrectRawDataWithRS.  Upstream throws where the port
-// gets std::nullopt; that counts as a failed block.
-bool correctBlock(std::span<const std::uint8_t> raw, int dataLen, int rsLen, std::uint8_t frameType,
+// gets std::nullopt; that counts as a failed block.  `confirm`:
+// ReceiveSettings::confirmCrcWithParity.
+bool correctBlock(std::span<const std::uint8_t> raw, int dataLen, int rsLen, std::uint8_t frameType, bool confirm,
                   std::vector<std::uint8_t>& out) {
-    const auto r = correctRawDataWithRs(raw, dataLen, rsLen, frameType);
+    const auto r = correctRawDataWithRs(raw, dataLen, rsLen, frameType, confirm);
     if (!r) return false;
     out = r->data;
     return r->ok;
@@ -243,7 +244,7 @@ bool Demodulator::demodDecode4FskData(std::uint8_t frameType, std::vector<std::u
         if (!demod1Car4Fsk(mfsReadPtr_, info->baud, carriers[c], numSymbolsPerCar, raw, mags)) return false;
         std::copy(mags.begin(), mags.end(), allMags.begin() + static_cast<std::ptrdiff_t>(c * magsPerCar));
         std::vector<std::uint8_t> carData;
-        if (correctBlock(raw, info->dataLength, info->rsLength, frameType, carData))
+        if (correctBlock(raw, info->dataLength, info->rsLength, frameType, settings_.confirmCrcWithParity, carData))
             joined.insert(joined.end(), carData.begin(), carData.end());
         else
             allPass = false;
@@ -274,14 +275,16 @@ bool Demodulator::decode4Fsk600Data(std::uint8_t frameType, std::vector<std::uin
     if (!demod1Car4Fsk600(start, info->baud, 1500, numSymbols, raw, mags)) return false;
     auto& m = mem600_;
     if (!split) {
-        if ((m.pass & 0x80) == 0 && correctBlock(raw, dataLen, rsLen, frameType, m.blocks[0])) m.pass = 0x80;
+        if ((m.pass & 0x80) == 0 &&
+            correctBlock(raw, dataLen, rsLen, frameType, settings_.confirmCrcWithParity, m.blocks[0]))
+            m.pass = 0x80;
     } else {
         const std::size_t blockLen = raw.size() / 3;
         for (std::size_t b = 0; b < 3; ++b) {
             const auto mask = static_cast<std::uint8_t>(0x80 >> b);
             if ((m.pass & mask) != 0) continue;
             if (correctBlock(std::span(raw).subspan(b * blockLen, blockLen), dataLen / 3, rsLen / 3, frameType,
-                             m.blocks[b]))
+                             settings_.confirmCrcWithParity, m.blocks[b]))
                 m.pass = static_cast<std::uint8_t>(m.pass | mask);
         }
     }

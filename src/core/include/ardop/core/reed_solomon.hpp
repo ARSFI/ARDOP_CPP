@@ -44,6 +44,11 @@ public:
     /// give an empty message.
     [[nodiscard]] Decoded decode(std::span<const std::uint8_t> received) const;
 
+    /// True if `block` (message + 2t parity) is a codeword: its parity is
+    /// what encode() gives for its message.  Not in upstream; the receive
+    /// guard of plan 05 item 16 (confirmCrcWithParity) uses it.
+    [[nodiscard]] bool isCodeword(std::span<const std::uint8_t> block) const;
+
 private:
     int tt_ = 0;
     std::array<int, kSymbols + 1> generator_{};  // gg, index form, 2t + 1 terms

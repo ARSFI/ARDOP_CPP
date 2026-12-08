@@ -18,6 +18,7 @@ namespace {
 
 core::ReceiveSettings receiveSettings(const Settings& s) {
     core::ReceiveSettings r;
+    r.confirmCrcWithParity = s.confirmCrcWithParity;
     r.tuningRange = s.tuningRange;
     r.squelch = s.squelch;
     r.slowCpu = s.slowCpu;
