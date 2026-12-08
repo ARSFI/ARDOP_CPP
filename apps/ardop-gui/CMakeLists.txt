@@ -2,6 +2,7 @@
 # only paints what src/display renders and posts actions to the engine
 # thread; Qt is linked dynamically (LGPLv3, see THIRD_PARTY_NOTICES.md).
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+set_property(GLOBAL PROPERTY ARDOP_QT_VERSION "${Qt6_VERSION}")  # for the SBOM (cmake/ArdopSbom.cmake)
 
 add_executable(ardop-gui
     main.cpp

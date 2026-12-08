@@ -82,7 +82,8 @@ jobs:
   # offscreen with null audio and keeps a snapshot of the window and the
   # setup form and the accessibility tree, to compare the platforms.  Then
   # it builds the unsigned package (cmake/ArdopPackaging.cmake: DMG, ZIP,
-  # or the headless tar.gz on Linux), starts what it unpacks and keeps it
+  # or the headless tar.gz on Linux) with its SBOM, checks the SBOM against
+  # the CycloneDX schema, starts what it unpacks and keeps it
   # (Windows: also the ARDOP_Win.exe launcher in a stand-in Winlink Express
   # folder).
   gui:
@@ -179,6 +180,25 @@ jobs:
         run: |
           cpack --config build/${{ matrix.preset }}/CPackConfig.cmake -C Release -B packages
           ls -l packages
+      # Each package's CycloneDX SBOM (cmake/ArdopSbom.cmake), beside it and
+      # inside it, against the CycloneDX 1.6 schema.
+      - name: Check the SBOM
+        run: |
+          python -m pip install -q 'cyclonedx-python-lib[json-validation]==11.*'
+          python - packages/ardop-cpp-*.cdx.json <<'EOF'
+          import json, sys
+          from cyclonedx.schema import SchemaVersion
+          from cyclonedx.validation.json import JsonStrictValidator
+          for path in sys.argv[1:]:
+              text = open(path, encoding="utf-8").read()
+              error = JsonStrictValidator(SchemaVersion.V1_6).validate_str(text)
+              if error:
+                  sys.exit(f"{path}: {error}")
+              kinds = {}
+              for c in json.loads(text)["components"]:
+                  kinds[c["type"]] = kinds.get(c["type"], 0) + 1
+              print(f"{path}: valid CycloneDX 1.6; {kinds}")
+          EOF
       # Start what a user would: the packaged programs, on the runner's own
       # display (Windows and macOS have one; the package has no offscreen
       # platform plugin), with null audio.
@@ -221,7 +241,8 @@ jobs:
               ls -l launcher-*.png we/Logs/ARDOP_TNC_*.log "we/ARDOP_Win TNC.ini"
               cp we/Logs/ARDOP_TNC_*.log launcher-${{ matrix.name }}.log
               pwsh -NoProfile -File "$root/bin/use-ardop-cpp.ps1" -Restore "$(cygpath -w "$PWD/we")"
-              cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target ;;
+              cmp we/ARDOP_Win.exe "$root/bin/ardop-tnc.exe" && test ! -e we/ardop-cpp.target
+              cmp "$root/ardop-cpp.cdx.json" packages/ardop-cpp-*.zip.cdx.json ;;
             macOS)
               hdiutil attach -nobrowse -mountpoint unpacked packages/ardop-cpp-*.dmg
               unpacked/bin/ardop-tnc --help | head -1
@@ -230,13 +251,15 @@ jobs:
               codesign --verify --deep "unpacked/ARDOP TNC.app"
               : > package.ini
               "unpacked/ARDOP TNC.app/Contents/MacOS/ARDOP TNC" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
+              cmp unpacked/ardop-cpp.cdx.json packages/ardop-cpp-*.dmg.cdx.json
               hdiutil detach unpacked
               ls -l package-*.png ;;
             Linux)
               tar -xzf packages/ardop-cpp-*.tar.gz -C unpacked
               root=$(echo unpacked/ardop-cpp-*)
               "$root/bin/ardop-tnc" --help | head -1
-              ls "$root/share/ardop-cpp/systemd/ardop-tnc.service" "$root/share/doc"/*/LICENSE.md ;;
+              ls "$root/share/ardop-cpp/systemd/ardop-tnc.service" "$root/share/doc"/*/LICENSE.md
+              cmp "$root/share/doc"/*/ardop-cpp.cdx.json packages/ardop-cpp-*.tar.gz.cdx.json ;;
           esac
       - name: Keep the package
         uses: actions/upload-artifact@v4

@@ -1,0 +1,38 @@
+{
+  "package": "@CPACK_PACKAGE_FILE_NAME@",
+  "version": "@ARDOP_VERSION@",
+  "revision": "@ARDOP_GIT_REVISION@",
+  "platform": "@ARDOP_PACKAGE_PLATFORM@",
+  "protocol": "@ARDOP_PROTOCOL@",
+  "description": "@PROJECT_DESCRIPTION@",
+  "supplier": "@CPACK_PACKAGE_VENDOR@",
+  "homepage": "@CPACK_PACKAGE_HOMEPAGE_URL@",
+  "timestamp": "@ARDOP_SBOM_TIMESTAMP@",
+  "qt_version": "@ARDOP_SBOM_QT_VERSION@",
+  "compiler_version": "@ARDOP_SBOM_COMPILER_VERSION@",
+  "upstream": {"version": "@ARDOP_UPSTREAM_VERSION@", "commit": "@ARDOP_UPSTREAM_COMMIT@"},
+  "sources": [
+    {
+      "name": "miniaudio",
+      "version": "@ARDOP_MINIAUDIO_VERSION@",
+      "description": "Sound devices (src/audio), compiled in",
+      "spdx": "MIT-0",
+      "purl": "pkg:github/mackron/miniaudio@@ARDOP_MINIAUDIO_VERSION@",
+      "url": "@ARDOP_MINIAUDIO_URL@",
+      "sha256": "@ARDOP_MINIAUDIO_SHA256@"
+    },
+    {
+      "name": "Reed-Solomon coder (Simon Rockliff)",
+      "version": "1991",
+      "description": "Reed-Solomon coding, ported from ARDOP_Win's ReedSoloman8.vb into src/core/reed_solomon.cpp",
+      "licence": "Rockliff permission notice (THIRD_PARTY_NOTICES.md)",
+      "purl": "pkg:generic/rockliff/reed-solomon@1991"
+    },
+    {
+      "name": "VB FFT (Murphy McCauley, after Don Cross's fourier.pas)",
+      "version": "2-B",
+      "description": "Radix-2 FFT, ported from ARDOP_Win's FFT.vb into src/core/busy_detector.cpp",
+      "purl": "pkg:generic/mccauley/vb-fft@2-B"
+    }
+  ]
+}

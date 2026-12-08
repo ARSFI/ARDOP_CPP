@@ -3,6 +3,8 @@
 #   Windows  ZIP: bin/ardop-gui.exe, bin/ardop-tnc.exe, the Qt and MSVC
 #            runtime DLLs beside them, notices
 #   Linux    tar.gz: bin/ardop-tnc, a systemd user unit, notices
+# Each holds a CycloneDX SBOM, which is also put beside it
+# (cmake/ArdopSbom.cmake).
 # Build with `cmake --build <dir> --target package` (or cpack).  Signing,
 # notarisation and installers proper are later slices.
 
@@ -93,4 +95,6 @@ if(NOT APPLE)
 endif()
 # One package with everything installed (no per-component archives).
 set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
+# The SBOM, which CPack makes in and beside each package.
+include(ArdopSbom)
 include(CPack)

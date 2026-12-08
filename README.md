@@ -94,10 +94,13 @@ cpack --config build/package/CPackConfig.cmake -B build/package/packages
 A build of a release or beta tag (`v1.0.0-beta.1`) must match the version
 in CMakeLists.txt, `project(VERSION)` plus `ARDOP_VERSION_PRERELEASE`
 (configure stops otherwise); other builds are named
-`<version>-<git describe>`. Each package has a `.sha256` beside it.
+`<version>-<git describe>`. Each package has a `.sha256` beside it, and a
+CycloneDX SBOM (`.cdx.json`: every file in the package with its SHA-256,
+the Qt modules, and the third-party code compiled in), which is also
+inside the package (`cmake/ArdopSbom.cmake`).
 Pushing a release or beta tag makes CI, once every job has passed, put
-the three packages and their `.sha256` files in a draft GitHub release
-(a pre-release for a beta), with their checksums in its notes
+the three packages and their `.sha256` and `.cdx.json` files in a draft
+GitHub release (a pre-release for a beta), with their checksums in its notes
 (`scripts/release/draft-release.sh`); someone with write access then
 publishes it by hand.
 Homebrew's Qt makes a working but larger bundle (its plugins pull in more
