@@ -15,6 +15,7 @@
 
 #include "ardop/core/reed_solomon.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace ardop::core {
@@ -285,6 +286,13 @@ ReedSolomon8::Decoded ReedSolomon8::decode(std::span<const std::uint8_t> receive
         out.data.assign(received.begin(), received.begin() + static_cast<std::ptrdiff_t>(messageLen));
     }
     return out;
+}
+
+bool ReedSolomon8::isCodeword(std::span<const std::uint8_t> block) const {
+    const auto parity = static_cast<std::size_t>(2 * tt_);
+    if (tt_ == 0 || block.size() <= parity) return false;
+    const auto encoded = encode(block.first(block.size() - parity));
+    return encoded && std::ranges::equal(*encoded, block);
 }
 
 }  // namespace ardop::core

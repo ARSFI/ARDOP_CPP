@@ -84,6 +84,14 @@ struct ReceiveSettings {
     int tuningRange = 100;  // MCB.TuningRange (Hz)
     int squelch = 5;        // MCB.Squelch
     bool slowCpu = false;   // MCB.SlowCPU
+    // The receive guard of plan 05 item 16 (confirmCrcWithParity in
+    // frame_decoder.hpp): a data block whose CRC checks is accepted as
+    // received only if its RS parity agrees, otherwise RS must correct it,
+    // and no block may claim more bytes than it carries.  Upstream's 1.0.3.0
+    // check (8f6ebc5), adopted as a receive-only deviation: off here, as
+    // 1.0.2.9, so the vector conformance tests compare against ARDOP_Win;
+    // the TNC turns it on (protocol::Settings).
+    bool confirmCrcWithParity = false;
     // Upstream's 2026-10-10 CorrectPhaseForTuningOffset fix.  Off (1.0.2.9)
     // until a noise sweep shows it helps: see docs/PORTING.md.
     bool phaseRampFix = false;

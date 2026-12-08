@@ -1,6 +1,7 @@
 add_executable(ardop_tests
     audio_tests.cpp
     channel_tests.cpp
+    crc_guard_tests.cpp
     display_tests.cpp
     frame_encoder_tests.cpp
     main.cpp

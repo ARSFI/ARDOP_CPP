@@ -11,6 +11,7 @@
 
 #include "ardop/core/crc.hpp"
 #include "ardop/core/demodulator.hpp"
+#include "ardop/core/frame_decoder.hpp"
 #include "ardop/core/reed_solomon.hpp"
 #include "ardop/core/vb.hpp"
 
@@ -83,16 +84,24 @@ enum class CarrierResult { pass, fail, threw };
 // The common tail of Decode1CarPSK and Decode1Car16QAM: CRC, else RS then
 // CRC; the byte count selects the data.  Upstream's Array.Copy throws when
 // the count is longer than the block (only after a false CRC match).
+// `confirm`: a CRC that checks is trusted only if the RS parity agrees, and
+// no count may exceed the data (confirmCrcWithParity, plan 05 item 16; off
+// as upstream by default).
 CarrierResult checkCarrier(std::span<const std::uint8_t> raw, int rsLen, std::uint8_t frameType,
-                           const ReedSolomon8& rs, std::vector<std::uint8_t>& out) {
+                           const ReedSolomon8& rs, bool confirm, std::vector<std::uint8_t>& out) {
     const auto finish = [&](std::span<const std::uint8_t> noRs) {
         const std::size_t count = noRs[0];
+        if (confirm && count + 3 > noRs.size()) return CarrierResult::fail;
         if (count > noRs.size() - 1) return CarrierResult::threw;
         out.assign(noRs.begin() + 1, noRs.begin() + 1 + static_cast<std::ptrdiff_t>(count));
         return CarrierResult::pass;
     };
     const auto noRs = raw.first(raw.size() - static_cast<std::size_t>(rsLen));
-    if (checkCrc16FrameType(noRs, frameType)) return finish(noRs);
+    if (checkCrc16FrameType(noRs, frameType)) {
+        if (!confirm) return finish(noRs);
+        const auto confirmed = confirmCrcWithParity(raw, noRs.size(), rs, frameType);
+        return confirmed ? finish(*confirmed) : CarrierResult::fail;
+    }
     const auto decoded = rs.decode(raw);
     if (decoded.data.size() < 2) return CarrierResult::fail;
     if (checkCrc16FrameType(decoded.data, frameType)) return finish(decoded.data);
@@ -102,7 +111,7 @@ CarrierResult checkCarrier(std::span<const std::uint8_t> raw, int rsLen, std::ui
 // Decode1CarPSK.  `raw` is DecodePSKData's bytRawData, shared by every
 // carrier and pass of one call.
 CarrierResult decode1CarPsk(std::span<const std::int16_t> phases, Modulation mod, std::vector<std::uint8_t>& raw,
-                            int rsLen, std::uint8_t frameType, const ReedSolomon8& rs,
+                            int rsLen, std::uint8_t frameType, const ReedSolomon8& rs, bool confirm,
                             std::vector<std::uint8_t>& out) {
     for (std::size_t j = 0; j < raw.size(); ++j) {
         if (mod == Modulation::PSK4) {
@@ -118,14 +127,14 @@ CarrierResult decode1CarPsk(std::span<const std::int16_t> phases, Modulation mod
             raw[j] = static_cast<std::uint8_t>(bits24 & 0xFF);
         }
     }
-    return checkCarrier(raw, rsLen, frameType, rs, out);
+    return checkCarrier(raw, rsLen, frameType, rs, confirm, out);
 }
 
 // Decode1Car16QAM: the 8PSK angle plus an inner/outer ring decision against
 // a threshold that tracks the magnitudes.
 CarrierResult decode1Car16Qam(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
                               std::int16_t ref, std::vector<std::uint8_t>& raw, int rsLen, std::uint8_t frameType,
-                              const ReedSolomon8& rs, std::vector<std::uint8_t>& out) {
+                              const ReedSolomon8& rs, bool confirm, std::vector<std::uint8_t>& out) {
     constexpr double alpha = 0.1;
     double tracking = 0.75 * ref;
     std::int16_t threshold = vb::cshort(tracking);
@@ -143,7 +152,7 @@ CarrierResult decode1Car16Qam(std::span<const std::int16_t> phases, std::span<co
             raw[j] = static_cast<std::uint8_t>(k == 0 ? data << 4 : raw[j] + data);
         }
     }
-    return checkCarrier(raw, rsLen, frameType, rs, out);
+    return checkCarrier(raw, rsLen, frameType, rs, confirm, out);
 }
 
 }  // namespace
@@ -400,8 +409,10 @@ bool Demodulator::decodePhaseData(std::uint8_t frameType, const FrameParameters&
     }
 
     const auto decode = [&](std::size_t car, std::vector<std::uint8_t>& out) {
-        return qam ? decode1Car16Qam(carPhases, carMags, symbols.refMags[car], raw, info.rsLength, frameType, rs, out)
-                   : decode1CarPsk(carPhases, info.modulation, raw, info.rsLength, frameType, rs, out);
+        const bool confirm = settings_.confirmCrcWithParity;
+        return qam ? decode1Car16Qam(carPhases, carMags, symbols.refMags[car], raw, info.rsLength, frameType, rs,
+                                     confirm, out)
+                   : decode1CarPsk(carPhases, info.modulation, raw, info.rsLength, frameType, rs, confirm, out);
     };
 
     std::uint8_t mask = 0x80;

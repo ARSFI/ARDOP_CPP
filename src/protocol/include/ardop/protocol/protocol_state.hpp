@@ -43,6 +43,7 @@ struct Settings {
     int tuningRange = 100;                 // MCB.TuningRange, Hz
     int squelch = 5;                       // MCB.Squelch, 1-10 (leader detection)
     bool slowCpu = false;                  // MCB.SlowCPU
+    bool confirmCrcWithParity = false;     // not upstream: core::ReceiveSettings' receive guard (plan 05 item 16)
     std::string fecMode = "4PSK.500.100";  // MCB.FECMode
     int fecRepeats = 2;                    // MCB.FECRepeats
     bool fecId = true;                     // MCB.FECId
