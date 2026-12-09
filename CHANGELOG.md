@@ -18,6 +18,12 @@ Add an entry here in the pull request that makes the change, under
   the ARQ session log used the comma, and a number from the host lost its
   decimals: `DISPLAY` answered `7102,000` for 7102.5. The TNC's numbers are
   now the same in every locale. The headless `ardop-tnc` was not affected.
+- Windows: a settings or log path with characters outside ASCII (a Windows
+  user name such as Jürgen, or `--data-dir`, `--ini`, `--log` naming one)
+  was read in two encodings, so the files could go to a wrongly named folder
+  or not be written. The programs now use UTF-8 for such paths (Windows
+  10 version 1903 or later). Settings a beta saved in a wrongly named folder are not
+  moved.
 
 ### Build and release
 
