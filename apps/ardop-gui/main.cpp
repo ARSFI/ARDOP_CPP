@@ -123,6 +123,15 @@ int main(int argc, char** argv) {
     config.iniPath = cl->iniPath;
     config.ini.load(config.iniPath);
     config.logDir = QDir(base).filePath(QStringLiteral("Logs"));
+    // Not upstream: a TNC the user started stays up when its host
+    // disconnects (Setup's "Keep running ..."), so closing a MacWinlink or
+    // Pat session doesn't close it.  A host that launched it with "TCPIP
+    // <port> <address>" (Winlink Express) still closes it, as ARDOP_Win.
+    config.hostLaunched = cl->hostLaunched;
+    config.keepListeningArgument = !cl->engine.exitWhenHostLeaves;
+    if (!config.keepListeningArgument)
+        cl->engine.exitWhenHostLeaves =
+            ardop::tnc::exitWhenHostLeaves(cl->hostLaunched, ardop::tnc::keepRunningWhenHostLeaves(config.ini));
 
     // The log: --log, or one file a day (UTC) in Logs, as ARDOP_Win's.
     std::ofstream logFile;

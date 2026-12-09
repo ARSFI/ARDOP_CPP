@@ -137,23 +137,27 @@ In Pat's configuration, `"ardop": { "addr": "localhost:8515", ... }` is
 the default. A device name matches on the part in parentheses, ignoring
 case. `ardop-tnc --help` lists every option.
 
-### MacWinlink 1.2
+### MacWinlink 1.0.1 and later
 
-In **Settings > ARDOP > Managed by**, choose **Network**, host
-`localhost`, command port `8515`. Then start ARDOP TNC yourself before
-you connect. MacWinlink recognises ARDOP_CPP and sends the drive level on
-Winlink Express's scale.
+MacWinlink no longer includes its own ARDOP modem. Start ARDOP TNC
+yourself, then in MacWinlink's **Settings > ARDOP** leave TNC Host empty
+(this Mac) and Command Port `8515`. MacWinlink recognises ARDOP_CPP and
+sends the drive level on Winlink Express's scale. (MacWinlink 1.2 test
+builds had a **Managed by** picker; choose **Network** there.)
 
-### Any host: the TNC closes when its host disconnects
+### When the host disconnects
 
-Like ARDOP_Win, the TNC exits when its host closes the connection. For
-Winlink Express, which starts it for each session, that is what you want.
-In MacWinlink it also means that closing a session window closes ARDOP
-TNC, and you start it again for the next session.
-
-If that gets in the way, run the headless `ardop-tnc --keep-listening`
-from Terminal instead. With `--keep-listening`, losing the host ends any
-session at once and stops answering calls until a host connects again.
+- **You started ARDOP TNC** (from Finder, for MacWinlink or Pat): since
+  beta 3 it stays open when the host disconnects, ready for the next
+  session. Any session is ended at once and it stops answering calls until
+  a host connects again. To close it with the host instead, as ARDOP_Win
+  does, clear **Setup > Host Interface > Keep running when the host
+  disconnects**.
+- **A host started it** (Winlink Express, with `TCPIP <port> <address>`):
+  it closes when the host disconnects, as ARDOP_Win does, whatever that
+  setting says.
+- The headless `ardop-tnc` exits when its host leaves unless you give it
+  `--keep-listening`.
 
 ## Settings, devices and PTT
 

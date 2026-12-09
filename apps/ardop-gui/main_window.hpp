@@ -30,6 +30,11 @@ struct GuiConfig {
     tnc::IniFile ini;
     std::string iniPath;
     QString logDir;
+    /// A host started the TNC ("TCPIP <port> <address>"): it closes when the
+    /// host leaves, whatever "Keep running" says.
+    bool hostLaunched = false;
+    /// --keep-listening: stays up whatever "Keep running" says.
+    bool keepListeningArgument = false;
     /// INIFile.Flush; false (and a message) if the file cannot be written.
     bool save(QWidget* parent);
     /// Display Waterfall / Display Spectrum as a mode (waterfall first).

@@ -28,6 +28,9 @@ struct CommandLine {
     bool nullAudio = false;    // --audio null: no sound card
     std::string audioBackend;  // --audio-backend: one miniaudio backend; empty: the first that works
     bool listDevices = false;  // --list-devices
+    /// "TCPIP <port> <address>" was given: a host (Winlink Express) started
+    /// the TNC, as opposed to the user.
+    bool hostLaunched = false;
     bool showVersion = false;
     bool showHelp = false;
 };

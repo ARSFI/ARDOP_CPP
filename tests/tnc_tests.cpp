@@ -236,6 +236,7 @@ TEST_CASE("ardop-tnc: command line as a host launches ARDOP_Win") {
     CHECK(c->engine.tcp.address == "127.0.0.2");
     CHECK(c->engine.codecStartDelay == 10000ms);  // tmrStartCODEC with a command line
     CHECK(c->engine.exitWhenHostLeaves);
+    CHECK(c->hostLaunched);
 
     c = tnc::parseCommandLine({"--port", "9000", "--keep-listening"}, error);
     REQUIRE(c);
@@ -243,6 +244,7 @@ TEST_CASE("ardop-tnc: command line as a host launches ARDOP_Win") {
     CHECK(c->engine.tcp.address == "127.0.0.1");
     CHECK(c->engine.codecStartDelay == 2000ms);
     CHECK_FALSE(c->engine.exitWhenHostLeaves);
+    CHECK_FALSE(c->hostLaunched);
 
     CHECK_FALSE(tnc::parseCommandLine({"TCPIP", "x", "127.0.0.1"}, error));
     CHECK_FALSE(tnc::parseCommandLine({"--bogus"}, error));

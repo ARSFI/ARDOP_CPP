@@ -395,6 +395,10 @@ void MainWindow::openSetup() {
     tnc::writeSetup(after, port, config_.ini);
     config_.save(this);
     engine_.post([before = loaded->setup, after, port](tnc::Engine& e) { e.applySetup(before, after, port); });
+    if (!config_.keepListeningArgument) {
+        const bool exit = tnc::exitWhenHostLeaves(config_.hostLaunched, after.keepRunning);
+        engine_.post([exit](tnc::Engine& e) { e.setExitWhenHostLeaves(exit); });
+    }
     setGraphMode(after.displayWaterfall  ? display::GraphMode::waterfall
                  : after.displaySpectrum ? display::GraphMode::spectrum
                                          : display::GraphMode::off,

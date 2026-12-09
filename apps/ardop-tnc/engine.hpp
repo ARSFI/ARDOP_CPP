@@ -102,6 +102,10 @@ public:
     /// The setup form closed without OK: Main still restarts the sound card
     /// when nothing has been captured for 5 s.
     void setupCancelled();
+    /// The GUI's "Keep running when the host disconnects" changed (not
+    /// upstream; `EngineOptions::exitWhenHostLeaves`).  Applies at the next
+    /// host disconnect.
+    void setExitWhenHostLeaves(bool exit) noexcept { options_.exitWhenHostLeaves = exit; }
     /// The radio form's values (Radio.ShowPropertyValues).
     [[nodiscard]] RadioSetup radioSetup() const;
     /// The radio form's "Save to ini File" (btnUpdate_Click, then Main's

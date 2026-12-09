@@ -22,6 +22,20 @@ namespace ardop::tnc {
 /// The section every TNC record is in ([Radio] holds radio control).
 inline constexpr std::string_view kIniSection = "ARDOP_Win TNC";
 
+/// Not upstream (docs/PORTING.md): the window stays open when its host
+/// disconnects, if the user started it.  ARDOP_Win ignores the record.
+inline constexpr std::string_view kKeepRunningKey = "KeepRunningWhenHostLeaves";
+
+/// The "Keep running when the host disconnects" setting (default on).
+[[nodiscard]] bool keepRunningWhenHostLeaves(const IniFile& ini);
+
+/// Whether the engine should exit when its host leaves: always when a host
+/// launched the TNC ("TCPIP <port> <address>", as Winlink Express does, so
+/// it behaves as ARDOP_Win), otherwise unless the user keeps it running.
+[[nodiscard]] constexpr bool exitWhenHostLeaves(bool hostLaunched, bool keepRunning) noexcept {
+    return hostLaunched || !keepRunning;
+}
+
 /// A NumericUpDown's Minimum, Maximum and Increment (TNCSetup.designer.vb).
 struct Range {
     int minimum = 0;
@@ -67,6 +81,7 @@ struct Setup {
     int arqTimeout = 120;
     bool slowCpu = false;
     bool startMinimized = false;
+    bool keepRunning = true;  // kKeepRunningKey; not on ARDOP_Win's form
     bool debugLog = true;
     bool commandTrace = false;
     bool accumulateStats = true;
