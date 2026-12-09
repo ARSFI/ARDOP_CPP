@@ -18,6 +18,7 @@ function Check([string]$what, [bool]$ok) {
 }
 function Run([string]$file, [string[]]$arguments, [int]$seconds = 120) {
     $p = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -NoNewWindow
+    $null = $p.Handle  # without this, ExitCode can read $null after a -NoNewWindow start
     if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); return 'TIMEOUT' }
     return $p.ExitCode
 }
