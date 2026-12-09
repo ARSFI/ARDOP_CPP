@@ -11,6 +11,10 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+## 1.0.0-beta.3 (2026-12-09)
+
+No change to frames, timing or modes since beta.2.
+
 ### Changed
 
 - GUI: **ARDOP TNC stays open when its host disconnects, if you started it
@@ -33,8 +37,8 @@ Add an entry here in the pull request that makes the change, under
   user name such as Jürgen, or `--data-dir`, `--ini`, `--log` naming one)
   was read in two encodings, so the files could go to a wrongly named folder
   or not be written. The programs now use UTF-8 for such paths (Windows
-  10 version 1903 or later). Settings a beta saved in a wrongly named folder are not
-  moved.
+  10 version 1903 or later). Settings a beta saved in a wrongly named
+  folder are not moved.
 - `ardop-tnc`: closing its terminal (SIGHUP) or its Windows console window,
   logging off or shutting Windows down now closes the TNC down properly,
   releasing PTT, as Ctrl-C does. Under `nohup` it keeps running as before.
