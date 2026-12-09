@@ -403,7 +403,17 @@ DecodedFrame Demodulator::decodeFrame(int frameType, const DecodeContext& contex
         case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: {  // ConReq
             std::vector<std::int32_t> mags;
             out.ok = decodeCallsignFrame(type, mags, out.caller, out.target, false);
-            if (out.ok) out.data = bytes(out.caller + " " + out.target);
+            // DemodDecode4FSKConReq's statistics, kept whatever AccumulateStats
+            // says (and the 4FSK quality sum replaced by this frame's, as
+            // upstream does).
+            stats_.fsk4Quality = lastRcvdFrameQuality_;
+            if (out.ok) {
+                out.data = bytes(out.caller + " " + out.target);
+                int snDb = 0;
+                compute4FskSn(mags, snDb);
+                stats_.conReqQuality = lastRcvdFrameQuality_;
+                stats_.conReqSn = snDb;
+            }
             break;
         }
         case 0x3D:  // PingAck, only in DISC
@@ -418,6 +428,7 @@ DecodedFrame Demodulator::decodeFrame(int frameType, const DecodeContext& contex
                 std::vector<std::int32_t> mags;
                 out.ok = decodeCallsignFrame(type, mags, out.caller, out.target, false);
                 out.quality = lastRcvdFrameQuality_;
+                stats_.fsk4Quality = lastRcvdFrameQuality_;  // DemodDecode4FSKPing, as for ConReq
                 if (out.ok) {
                     compute4FskSn(mags, out.snDb);
                     out.data = bytes(out.caller + " " + out.target + " " + std::to_string(out.snDb) + " " +

@@ -36,6 +36,7 @@
 #include "ardop/protocol/outbound_queue.hpp"
 #include "ardop/protocol/poll_timer.hpp"
 #include "ardop/protocol/protocol_state.hpp"
+#include "ardop/protocol/session_stats.hpp"
 
 namespace ardop::protocol {
 
@@ -111,7 +112,7 @@ public:
     OutboundQueue::Bytes getDataFromQueue(int length);
 
     [[nodiscard]] const Connection& connection() const noexcept { return connection_; }
-    /// InitializeConnection.
+    /// InitializeConnection, with ClearTuningStats and ClearQualityStats.
     void initializeConnection();
     [[nodiscard]] bool connected() const noexcept { return arqConnected_; }
     [[nodiscard]] bool pending() const noexcept { return pending_; }
@@ -161,7 +162,8 @@ public:
     [[nodiscard]] std::uint8_t currentFrameType() const noexcept { return currentFrameType_; }
     /// intAvgQuality: the exponential average of ACK/NAK qualities.
     [[nodiscard]] int averageQuality() const noexcept { return avgQuality_; }
-    /// stcTuningStats: link turnovers and gear shifts.
+    /// stcTuningStats: link turnovers and gear shifts (cleared with the
+    /// rest of the statistics at each InitializeConnection).
     [[nodiscard]] int linkTurnovers() const noexcept { return linkTurnovers_; }
     [[nodiscard]] int shiftUps() const noexcept { return shiftUps_; }
     [[nodiscard]] int shiftDowns() const noexcept { return shiftDowns_; }
@@ -207,6 +209,13 @@ public:
     using FrameObserver = std::function<void(std::span<const std::int32_t>, std::string_view, int)>;
     void setFrameObserver(FrameObserver observer) { frameObserver_ = std::move(observer); }
 
+    /// LogStats: with AccumulateStats on, the statistics of each ARQ session
+    /// that connected, when it ends (DISC or END received, or the session
+    /// timed out), for the application to append to
+    /// ARDOP_WinTNC_ARQSession_<yyyyMMdd>.log (session_stats.hpp).
+    using SessionStatsSink = std::function<void(const SessionStats&)>;
+    void setSessionStatsSink(SessionStatsSink sink) { sessionStatsSink_ = std::move(sink); }
+
     /// The wall clock for the UTC timestamps upstream puts in some STATUS
     /// text (TimestampEx); system_clock by default.
     using WallClock = std::function<std::chrono::system_clock::time_point()>;
@@ -220,6 +229,13 @@ private:
     friend struct ModemTestPeer;  // tests reach the timer handlers and the ARQ internals
 
     TimePoint now() const { return clock_ ? clock_() : std::chrono::steady_clock::now(); }
+    /// ClearTuningStats and ClearQualityStats.
+    void clearStats();
+    /// LogStats, if AccumulateStats is on (upstream's callers test it).
+    void logStatsIfAccumulating() {
+        if (settings_.accumulateStats) logStats();
+    }
+    void logStats();
     /// TimestampEx: "yyyy/MM/dd HH:mm:ss", UTC.
     std::string timestampEx() const;
 
@@ -321,6 +337,13 @@ private:
     Clock clock_;
     WallClock wallClock_;
     FrameObserver frameObserver_;
+    SessionStatsSink sessionStatsSink_;
+    struct LastPing {  // stcLastPing
+        std::string sender;
+        std::chrono::system_clock::time_point received;  // UTC
+        int snDb = 0, quality = 0;
+    };
+    std::optional<LastPing> lastPing_;
     MonitorSink monitorSink_;
     monitor::LevelMeter levelMeter_;
     core::BusySpectrum monitorSpectrum_;  // the waterfall's FFT, apart from the busy detector's

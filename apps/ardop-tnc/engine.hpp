@@ -50,6 +50,10 @@ struct EngineOptions {
     /// rx-<time>.wav per codec start, and each frame it sends,
     /// tx-<time>-<n>-<frame>.wav (12 kHz mono, after the drive level).
     std::string wavDir;
+    /// Write each ARQ session's statistics (LogStats, with "Accum Stats"
+    /// on) to ARDOP_WinTNC_ARQSession_<yyyyMMdd>.log in this directory, as
+    /// upstream does in its Logs folder (empty: off).
+    std::string sessionLogDir;
 };
 
 /// A line for the log: what, and the text.

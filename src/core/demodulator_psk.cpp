@@ -164,20 +164,25 @@ std::vector<double> hanningWindow(int n) {
     return window;
 }
 
-// Main.UpdatePhaseConstellation, less the plot.
 int phaseQuality(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
                  Modulation modulation) noexcept {
-    if (phases.size() <= 1 || phases.size() != mags.size()) return 0;
+    return std::max(0, detail::phaseQualityOrMissing(phases, mags, modulation));
+}
+
+// Main.UpdatePhaseConstellation, less the plot.
+int detail::phaseQualityOrMissing(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
+                                  Modulation modulation) noexcept {
+    if (phases.size() <= 1 || phases.size() != mags.size()) return -1;
     const bool qam = modulation == Modulation::QAM16;
     // CInt(strMod.Substring(0, 1)): "16QAM" gives 1.
     int pskPhase = modulation == Modulation::PSK4 ? 4 : modulation == Modulation::PSK8 ? 8 : qam ? 1 : 4;
-    if (!qam && pskPhase != 4 && pskPhase != 8) return 0;
+    if (!qam && pskPhase != 4 && pskPhase != 8) return -1;
     double magMax = 0;
     for (std::size_t j = 1; j < mags.size(); ++j) {
-        if (mags[j] < 0) return 0;
+        if (mags[j] < 0) return -1;
         magMax = std::max(magMax, static_cast<double>(mags[j]));
     }
-    if (magMax <= 0) return 0;
+    if (magMax <= 0) return -1;
     double phaseStep = 2 * kPi / pskPhase;
     double avgInner = 0, avgOuter = 0;
     std::int32_t nInner = 0, nOuter = 0;
@@ -193,10 +198,10 @@ int phaseQuality(std::span<const std::int16_t> phases, std::span<const std::int1
                 ++nOuter;
             }
         }
-        if (nInner == 0 || nOuter == 0) return 0;
+        if (nInner == 0 || nOuter == 0) return -1;
         avgInner /= nInner;
         avgOuter /= nOuter;
-        if (avgInner <= 0 || avgOuter <= 0) return 0;
+        if (avgInner <= 0 || avgOuter <= 0) return -1;
     }
     double errInner = 0, errOuter = 0, phaseErrorSum = 0;
     for (std::size_t i = 1; i < phases.size(); ++i) {

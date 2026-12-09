@@ -1,6 +1,7 @@
 #include "engine.hpp"
 
 #include "radio_setup.hpp"
+#include "session_log.hpp"
 #include "setup.hpp"
 
 #include <algorithm>
@@ -9,6 +10,8 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+
+#include "ardop/core/version.hpp"
 
 namespace ardop::tnc {
 
@@ -40,6 +43,11 @@ Engine::Engine(EngineOptions options, audio::AudioPort& audio, Clock clock, LogS
     link_.setTrace([this](std::string_view text) {
         if (options_.hostSettings.commandTrace) log("Command Trace " + std::string(text));
     });
+    if (!options_.sessionLogDir.empty()) {
+        modem_.setSessionStatsSink([dir = options_.sessionLogDir](const protocol::SessionStats& block) {
+            appendSessionStats(dir, block, std::chrono::system_clock::now(), kVersion);
+        });
+    }
 }
 
 bool Engine::start(std::string& error) {

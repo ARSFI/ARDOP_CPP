@@ -278,6 +278,7 @@ TEST_CASE("ardop-tnc: settings from ARDOP_Win's INI file") {
                   "CommandTrace=True\r\n"
                   "TCPIP Port=8520\r\n"
                   "TCPIP Address=0.0.0.0\r\n"
+                  "Accum Stats=False\r\n"
                   "[Other]\r\n"
                   "Callsign=NOPE\r\n",
                   o);
@@ -290,6 +291,7 @@ TEST_CASE("ardop-tnc: settings from ARDOP_Win's INI file") {
     CHECK(o.hostSettings.commandTrace);
     CHECK(o.tcp.port == 8520);
     CHECK(o.tcp.address == "0.0.0.0");
+    CHECK_FALSE(o.settings.accumulateStats);
     CHECK(o.settings.fecMode == "4PSK.500.100");  // untouched default
 
     // [Radio]: Radio.GetRadioSettings' keys and defaults.

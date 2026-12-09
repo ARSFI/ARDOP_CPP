@@ -87,15 +87,32 @@ double spectralPeakLocator(GoertzelBin below, GoertzelBin centre, GoertzelBin ab
 
 int Demodulator::plot4Fsk(std::span<const std::int32_t> toneMags) {
     const int q = fsk4Quality(toneMags);
-    if (q >= 0) constellation_ = Constellation{Modulation::FSK4, {toneMags.begin(), toneMags.end()}, {}, {}, q};
+    if (q >= 0) {
+        constellation_ = Constellation{Modulation::FSK4, {toneMags.begin(), toneMags.end()}, {}, {}, q};
+        if (settings_.accumulateStats) {
+            ++stats_.fsk4QualityCount;
+            stats_.fsk4Quality += q;
+        }
+    }
     return q;
 }
 
 int Demodulator::plotPhase(std::span<const std::int16_t> phases, std::span<const std::int16_t> mags,
                            Modulation modulation) {
-    const int q = phaseQuality(phases, mags, modulation);
-    // phaseQuality's 0 is upstream's early return, which plots nothing.
-    if (q > 0) constellation_ = Constellation{modulation, {}, {phases.begin(), phases.end()}, {mags.begin(), mags.end()}, q};
+    // -1 is upstream's early return, which plots and counts nothing.
+    const int q = detail::phaseQualityOrMissing(phases, mags, modulation);
+    if (q < 0) return 0;
+    constellation_ = Constellation{modulation, {}, {phases.begin(), phases.end()}, {mags.begin(), mags.end()}, q};
+    if (settings_.accumulateStats) {
+        if (modulation == Modulation::QAM16) {
+            ++stats_.qamQualityCount;
+            stats_.qamQuality += q;
+        } else {
+            const std::size_t i = modulation == Modulation::PSK8 ? 1 : 0;  // intPSKIndex
+            ++stats_.pskQualityCount[i];
+            stats_.pskQuality[i] += q;
+        }
+    }
     return q;
 }
 
@@ -274,6 +291,10 @@ bool Demodulator::searchForLeader(std::span<const std::int32_t> samples, int& pt
         offsetHz = trialOffset + std::max((interpLeft + interpRight) * 10, -3.0);
     if (std::fabs(priorFineOffset_ - offsetHz) < 2.9) {
         leaderDetected_ = true;
+        if (settings_.accumulateStats) {
+            stats_.leaderSnAvg = (stats_.leaderSnAvg * stats_.leaderDetects + snDbPwr) / (1 + stats_.leaderDetects);
+            ++stats_.leaderDetects;
+        }
         snDb = vb::cint(snDbPwr - 24.77);  // 10 log(3000 / 10): S:N in 3 kHz
         startRmtLeaderMeasure_ = now;
         priorFineOffset_ = 1000;
@@ -444,6 +465,7 @@ bool Demodulator::acquireSymbolFraming() {
         }
     }
     mfsReadPtr_ = localPtr + iAtMinErr;
+    if (settings_.accumulateStats) ++stats_.leaderSyncs;
     return true;
 }
 
@@ -473,6 +495,7 @@ bool Demodulator::acquireFrameSync() {
         if (std::fabs(diff12) > 0.6667 * kPi && std::fabs(diff23) < 0.3333 * kPi) {
             leaderRcvdMs_ = vb::cint((localPtr - 30) / 12.0);
             mfsReadPtr_ = localPtr + 240;  // first frame type symbol
+            if (settings_.accumulateStats) ++stats_.frameSyncs;
             return true;
         }
         phase1 = phase2;
@@ -597,22 +620,27 @@ FrameTypeDecision minimalDistanceFrameType(std::span<const std::int32_t, 40> ton
         return none;
     }
     if (context.connected) {
-        if (iAtMin1 == iAtMin2) {
-            const double limit = isCritical(iAtMin1) ? 0.35 : 0.4;  // tighter for ACK, BREAK, END, DISC
-            if (minDistance1 < limit || minDistance2 < limit) {
+        const auto decide = [&]() -> FrameTypeDecision {
+            if (iAtMin1 == iAtMin2) {
+                const double limit = isCritical(iAtMin1) ? 0.35 : 0.4;  // tighter for ACK, BREAK, END, DISC
+                if (minDistance1 < limit || minDistance2 < limit) {
+                    return good(iAtMin1);
+                }
+                return none;
+            }
+            // Adopted fix (2026-10-18): the two minimum distances, not the last
+            // candidate's.
+            if (minDistance1 < minDistance2 && minDistance1 < 0.3 && !isCritical(iAtMin1)) {
                 return good(iAtMin1);
             }
+            if (minDistance2 < minDistance1 && minDistance2 < 0.3 && !isCritical(iAtMin2)) {
+                return good(iAtMin2);
+            }
             return none;
-        }
-        // Adopted fix (2026-10-18): the two minimum distances, not the last
-        // candidate's.
-        if (minDistance1 < minDistance2 && minDistance1 < 0.3 && !isCritical(iAtMin1)) {
-            return good(iAtMin1);
-        }
-        if (minDistance2 < minDistance1 && minDistance2 < 0.3 && !isCritical(iAtMin2)) {
-            return good(iAtMin2);
-        }
-        return none;
+        };
+        auto decision = decide();
+        decision.connectedDistance = 0.5 * (minDistance1 + minDistance2);
+        return decision;
     }
     return none;
 }
@@ -628,6 +656,11 @@ int Demodulator::acquireFrameType(const FrameTypeContext& context, double offset
     rmtLeaderMeasureMs_ = vb::cint(
         std::chrono::duration<double, std::milli>(clock_() - startRmtLeaderMeasure_).count());
     const auto decision = minimalDistanceFrameType(toneMags, context);
+    if (decision.connectedDistance >= 0 && settings_.accumulateStats) {
+        stats_.avgDecodeDistance = (stats_.avgDecodeDistance * stats_.decodeDistanceCount + decision.connectedDistance) /
+                                   (stats_.decodeDistanceCount + 1);
+        ++stats_.decodeDistanceCount;
+    }
     if (decision.refreshesTuning) {
         offsetLastGoodDecode_ = offsetHz;
         lastGoodFrameTypeDecode_ = clock_();
@@ -636,6 +669,7 @@ int Demodulator::acquireFrameType(const FrameTypeContext& context, double offset
     if (type >= 0 && isShortControlFrame(static_cast<std::uint8_t>(type))) {
         if (const int q = plot4Fsk(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
     }
+    if (settings_.accumulateStats) ++(type > 0 ? stats_.goodFrameTypes : stats_.failedFrameTypes);
     mfsReadPtr_ += 240 * 10;
     return type;
 }

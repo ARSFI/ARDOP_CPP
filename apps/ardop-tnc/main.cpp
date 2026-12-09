@@ -6,6 +6,7 @@
 #include <csignal>
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <print>
 #include <string_view>
@@ -95,7 +96,11 @@ int main(int argc, char** argv) {
     ardop::audio::PacedAudioPort nullAudio;
     ardop::audio::DevicePort soundCard({.backend = cl->audioBackend});
     ardop::audio::AudioPort& audio = cl->nullAudio ? static_cast<ardop::audio::AudioPort&>(nullAudio) : soundCard;
-    ardop::tnc::Engine engine(cl->engine, audio, {}, log);
+    // LogStats' ARDOP_WinTNC_ARQSession_<date>.log beside the --log file
+    // (none without --log).
+    auto options = cl->engine;
+    if (!cl->logPath.empty()) options.sessionLogDir = std::filesystem::absolute(cl->logPath).parent_path().string();
+    ardop::tnc::Engine engine(std::move(options), audio, {}, log);
     engine.setCodecStartedHook([&] {
         if (cl->nullAudio) {
             log("Codec started: null audio");

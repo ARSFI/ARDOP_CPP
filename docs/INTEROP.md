@@ -112,8 +112,12 @@ ends the launcher, the program ends too. `-Restore` copies the original
 back and removes `ardop-cpp.target`; the INI and logs stay. Both refuse
 while ARDOP_Win or ardop-cpp runs. CI runs the pair in a stand-in folder.
 
-ardop-cpp does not yet write ARDOP_Win's `ARDOP_WinTNC_ARQSession_*.log`
-session statistics (`LogStats`).
+ardop-cpp writes ARDOP_Win's `ARDOP_WinTNC_ARQSession_<yyyyMMdd>.log`
+session statistics (`LogStats`, with "Accum Stats" on, the default) to the
+same `Logs` folder, in the format hf-modem-bench pairs with Winlink Express's
+session logs. Its time-tagged lines always use `-` in the date and only the
+version's numbers in the brackets (`2026-12-08 14:03:11 [1.0.0] ...`), and the
+Session Bandwidth line names `ARDOP_CPP Virtual TNC Ver:` (docs/PORTING.md).
 
 ## Windows: against ARDOP_Win 1.0.2.9 in Winlink Express (2026-12-08)
 
