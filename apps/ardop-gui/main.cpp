@@ -85,6 +85,10 @@ int main(int argc, char** argv) {
 #if defined(Q_OS_LINUX)
     // The window's icon (macOS takes the bundle's and Windows the program's).
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/ardop-tnc.png")));
+    // The name desktops match against ardop-tnc.desktop for the dock's icon
+    // (Wayland's app_id; _GTK_APPLICATION_ID and _KDE_NET_WM_DESKTOP_FILE on
+    // X11).  Qt's default is the program's name, ardop-gui.
+    QApplication::setDesktopFileName(QStringLiteral("ardop-tnc"));
 #endif
 
     std::vector<std::string_view> args(argv + 1, argv + argc);
