@@ -24,6 +24,12 @@ Add an entry here in the pull request that makes the change, under
   or not be written. The programs now use UTF-8 for such paths (Windows
   10 version 1903 or later). Settings a beta saved in a wrongly named folder are not
   moved.
+- `ardop-tnc`: closing its terminal (SIGHUP) or its Windows console window,
+  logging off or shutting Windows down now closes the TNC down properly,
+  releasing PTT, as Ctrl-C does. Under `nohup` it keeps running as before.
+- An internal error on the TNC's worker no longer ends the program at once:
+  the TNC closes down, releasing PTT, and the log says why.
+- GUI: a settings dialog opened as the TNC closes no longer waits 2 seconds.
 
 ### Build and release
 

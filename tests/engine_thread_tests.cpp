@@ -5,9 +5,16 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <algorithm>
 #include <future>
 #include <memory>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include <thread>
+#include <vector>
 #include <variant>
 
 #include "ardop/audio/paced_port.hpp"
@@ -152,4 +159,52 @@ TEST_CASE("engine thread: call() returns a result from the worker, or nothing on
     CHECK(*call == "W1AW");
     worker.stop();
     CHECK_FALSE(worker.call([](tnc::Engine&) { return 1; }, 200ms));
+}
+
+// Nothing thrown on the worker may reach std::terminate: the loop ends as
+// for CLOSE (Engine::shutdown releases PTT) and the log says why.
+TEST_CASE("engine thread: an exception on the worker closes the TNC instead of ending the program") {
+    tnc::EventQueue queue;
+    std::mutex fileMutex;
+    std::vector<std::string> file;  // the log sink, as ardop-gui's log file
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    tnc::EngineThread worker(o, std::make_unique<audio::PacedAudioPort>(), queue, [&](std::string_view line) {
+        const std::lock_guard lock(fileMutex);
+        file.emplace_back(line);
+    });
+    std::string error;
+    REQUIRE(worker.start(error));
+    REQUIRE(worker.call([](tnc::Engine&) { return 1; }));
+
+    worker.post([](tnc::Engine&) { throw std::runtime_error("a test's exception"); });
+    for (int i = 0; i < 200 && !worker.finished(); ++i) std::this_thread::sleep_for(10ms);
+    REQUIRE(worker.finished());
+    CHECK(worker.call([](tnc::Engine& e) { return e.running(); }) == std::nullopt);
+
+    const auto batch = queue.take();
+    const std::string expected = "Internal error, closing: a test's exception";
+    CHECK(std::ranges::find(batch.log, expected) != batch.log.end());
+    REQUIRE_FALSE(batch.log.empty());
+    CHECK(batch.log.back() == "Closed");
+    const std::lock_guard lock(fileMutex);
+    CHECK(std::ranges::find(file, expected) != file.end());
+}
+
+// An action that arrives as the loop ends is dropped, so call() answers at
+// once rather than holding the GUI for its whole timeout.
+TEST_CASE("engine thread: call() does not wait out its timeout when the loop ends first") {
+    for (int round = 0; round < 20; ++round) {
+        tnc::EventQueue queue;
+        tnc::EngineOptions o;
+        o.tcp = {"127.0.0.1", 0};
+        tnc::EngineThread worker(o, std::make_unique<audio::PacedAudioPort>(), queue);
+        std::string error;
+        REQUIRE(worker.start(error));
+        std::thread stopper([&] { worker.stop(); });
+        const auto before = std::chrono::steady_clock::now();
+        (void)worker.call([](tnc::Engine&) { return 1; }, 5s);
+        CHECK(std::chrono::steady_clock::now() - before < 2s);
+        stopper.join();
+    }
 }
