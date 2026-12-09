@@ -11,7 +11,7 @@ project(ardop
 # pre-release label: 1.0.0-beta.1, beta.2, ...; empty for a release.
 # The full version, ARDOP_VERSION, is what the TNC reports and the release
 # tag (v1.0.0-beta.1) must match.
-set(ARDOP_VERSION_PRERELEASE "beta.2")
+set(ARDOP_VERSION_PRERELEASE "beta.3")
 set(ARDOP_PROTOCOL "ARDOP 1")
 
 # Upstream spec this port follows: ARSFI/ARDOP ARDOP_Win, classic baseline.

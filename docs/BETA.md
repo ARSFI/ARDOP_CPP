@@ -10,6 +10,34 @@ the beta is for.
 This is beta software. Watch your transmitter the first few times, and
 keep your usual TNC at hand.
 
+## New in beta 3
+
+No change to frames, timing or modes since beta 2.
+
+- **ARDOP TNC stays open when its host disconnects, if you started it
+  yourself** (for MacWinlink or Pat). Closing a session no longer closes
+  the TNC: the next session connects to the same window. To turn it off,
+  clear **Keep running when the host disconnects** in **File > Virtual TNC
+  Setup** (Host Interface). Winlink Express, which starts the TNC itself,
+  still closes it, as with ARDOP_Win. See
+  [When the host disconnects](#when-the-host-disconnects).
+- **Comma-decimal locales (German, French and many others), GUI on macOS
+  and Linux.** Frequencies and other numbers sent to the host, and the ARQ
+  session log, used a comma. Fixed. If a host misread the dial frequency,
+  please test again.
+- **Windows user names and folders with accented or non-Latin
+  characters.** Settings and logs could go to a wrongly named folder or
+  fail to save. Fixed on Windows 10 version 1903 and later. Settings a
+  beta saved in a wrongly named folder are not moved, so if you were
+  affected, set up once more.
+- **PTT is released when the terminal or console goes away.** Closing the
+  terminal or the Windows console window, logging off or shutting down now
+  closes `ardop-tnc` properly, as Ctrl-C does.
+- **An internal error closes the TNC down** instead of ending the program
+  at once. PTT is released and the log says why.
+- **GUI:** a settings dialog opened as the TNC closes no longer hangs for
+  2 seconds.
+
 ## New in beta 2
 
 - **ARQ bandwidth defaults to 2000MAX.** ARDOP_Win's default is 500MAX.
