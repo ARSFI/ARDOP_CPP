@@ -24,6 +24,10 @@ option(ARDOP_BUILD_GUI            "Build the Qt 6 GUI (needs Qt 6; milestone M5)
 option(ARDOP_WARNINGS_AS_ERRORS   "Treat compiler warnings as errors"              OFF)
 option(ARDOP_FUZZING              "Build the fuzz targets as libFuzzer binaries (Clang; fuzz/)" OFF)
 set(ARDOP_SANITIZERS "" CACHE STRING "Sanitizers for GCC/Clang, e.g. address;undefined or thread")
+# macOS: the Developer ID that signs ARDOP TNC.app and ardop-tnc when they
+# are installed or packaged ("Developer ID Application: …" or its SHA-1;
+# scripts/packaging/codesign-macos.sh).  Empty: signed ad hoc, as in CI.
+set(ARDOP_MACOS_SIGN_IDENTITY "" CACHE STRING "macOS: Developer ID to sign the app and ardop-tnc with (empty: ad hoc)")
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

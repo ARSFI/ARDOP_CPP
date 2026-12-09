@@ -54,6 +54,15 @@ for platform in $platforms; do
     rows+="| \`$package\` | \`$expected\` |"$'\n'
 done
 
+# Is the DMG notarized (signed with ARSFI's Developer ID and its ticket
+# stapled: scripts/release/notarize-macos.sh)?  Only a Mac can tell; CI's
+# release job runs on Linux, with CI's ad hoc DMG.
+dmg_notarized=
+if command -v xcrun > /dev/null &&
+    xcrun stapler validate "$dir/ardop-cpp-$version-macOS-universal.dmg" > /dev/null 2>&1; then
+    dmg_notarized=1
+fi
+
 notes=$(mktemp)
 trap 'rm -f "$notes"' EXIT
 {
@@ -63,7 +72,12 @@ trap 'rm -f "$notes"' EXIT
         echo "ARDOP_CPP $version."
     fi
     echo
-    echo "These packages are not signed yet, so macOS and Windows warn before opening them."
+    if [[ -n $dmg_notarized ]]; then
+        echo "The macOS package is signed with ARSFI's Developer ID and notarized by Apple."
+        echo "The Windows and Linux packages are not signed yet, so Windows warns before opening them."
+    else
+        echo "These packages are not signed yet, so macOS and Windows warn before opening them."
+    fi
     echo 'Each has its SBOM (CycloneDX 1.6, `.cdx.json`) beside it, listing every file it holds.'
     echo
     echo "| Package | SHA-256 |"

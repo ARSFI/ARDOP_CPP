@@ -80,7 +80,7 @@ rm -f "$appimage" "$appimage.sha256" "$appimage.cdx.json"
         "$linuxdeploy" --appdir "$appdir" \
             --executable "$appdir/usr/bin/ardop-gui" \
             --desktop-file "$appdir/usr/share/applications/ardop-tnc.desktop" \
-            --icon-file "$appdir/usr/share/icons/hicolor/scalable/apps/ardop-tnc.svg" \
+            --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/ardop-tnc.png" \
             "${deps_only[@]}" \
             --output appimage
 )

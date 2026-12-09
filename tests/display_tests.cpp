@@ -102,6 +102,24 @@ TEST_CASE("display: the waterfall scrolls newest first and wraps") {
     CHECK(full.image().at(kLow, 0) == Colour::none);
 }
 
+TEST_CASE("display: nothing is drawn beyond the shown columns (pnlWaterfall shows 0-205)") {
+    display::Waterfall w;
+    display::SpectrumGraph s;
+    for (int k = 0; k < display::kGraphHeight + 1; ++k) {
+        w.add(flat(k * 10, k % 2 ? Lines::busy : Lines::clear));
+        s.add(flat(k * 10, Lines::clear));
+    }
+    for (const auto& image : {w.image(), s.image()}) {
+        for (int y = 0; y < display::kGraphHeight; ++y) {
+            for (int x = display::kGraphVisibleWidth; x < display::kGraphWidth; ++x) {
+                const auto c = image.at(x, y);  // never drawn, or the spectrum panel's black
+                CHECK_MESSAGE((c == Colour::none || c == Colour::black), "column " << x << " row " << y);
+            }
+        }
+    }
+    CHECK(w.image().at(display::kGraphVisibleWidth - 1, 0) != Colour::none);  // the last bin is shown
+}
+
 TEST_CASE("display: spectrum smoothing, scaling and points (UpdateSpectrum)") {
     display::SpectrumGraph g;
     // 1: every bin 1, smoothed to 0.2.  Max = Min, so the scale is

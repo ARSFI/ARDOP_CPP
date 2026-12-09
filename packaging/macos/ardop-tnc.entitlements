@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- ARDOP TNC.app's and bin/ardop-tnc's entitlements when they are signed
+     with a Developer ID (scripts/packaging/codesign-macos.sh).  They run
+     with the hardened runtime, which notarization requires; without this
+     entitlement it refuses them the sound card's input (the microphone),
+     even after the user allows it.  Nothing else is needed: no sandbox, so
+     serial ports (PTT) and the host's TCP ports need no entitlement. -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+</dict>
+</plist>

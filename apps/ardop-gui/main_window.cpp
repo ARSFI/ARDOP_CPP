@@ -131,8 +131,8 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
     grid->addWidget(quality_, 3, 3, 1, 2);
 
     // The waterfall (one canvas pixel per FFT bin, 11.7 Hz) and its scale,
-    // beside the constellation.
-    graph_ = new CanvasWidget(display::kGraphWidth, display::kGraphHeight, 2, central);
+    // beside the constellation: only the drawn columns, as in ARDOP_Win.
+    graph_ = new CanvasWidget(display::kGraphVisibleWidth, display::kGraphHeight, 2, central);
     graph_->setAccessibleName(tr("Waterfall"));
     graph_->setToolTip(tr("Click a signal to tune it to 1500 Hz (sends TUNE to the host). From the keyboard: "
                           "Left and Right choose a frequency (Shift: ten steps), Home returns to the centre, "

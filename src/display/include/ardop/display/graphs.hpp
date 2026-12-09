@@ -18,6 +18,12 @@ namespace ardop::display {
 inline constexpr int kGraphWidth = 256;
 inline constexpr int kGraphHeight = 62;
 inline constexpr int kCentreColumn = 103;
+/// The columns a window shows.  pnlWaterfall is 210 pixels wide with a 3D
+/// border, so ARDOP_Win shows columns 0-205 of the 256 and never the black
+/// ones beyond; this shows every drawn column, 0-206, with 1500 Hz in the
+/// middle.
+inline constexpr int kGraphVisibleWidth = core::BusySpectrum::kBins;
+static_assert(kGraphVisibleWidth == 2 * kCentreColumn + 1);
 /// The constellation bitmap.
 inline constexpr int kConstellationSize = 89;
 

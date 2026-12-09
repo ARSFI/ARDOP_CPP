@@ -22,28 +22,28 @@ Each package has a `.sha256` file beside it. To check a download:
 `shasum -a 256 -c <file>.sha256` on macOS, `sha256sum -c <file>.sha256` on
 Linux, or `Get-FileHash <file>` in PowerShell, comparing by eye.
 
-## Installing: the betas are not signed
+## Installing
 
-The beta packages are **not code-signed or notarised yet**. That comes with
-release 1.0. Your system will warn you the first time.
+The macOS package is signed with ARSFI's Developer ID and notarized by
+Apple, so it opens like any other download. The Windows and Linux
+packages are **not code-signed yet**, so Windows warns the first time.
 
 ### macOS (13.3 or later, Apple silicon or Intel)
 
 1. Open the DMG and drag **ARDOP TNC** to Applications.
-2. Open it. macOS will say it cannot verify the app and offer only
-   **Done** or **Move to Trash**. Choose **Done**.
-3. Open **System Settings > Privacy & Security**. Scroll to the message
-   about ARDOP TNC and click **Open Anyway**, then confirm. (On macOS 13
-   and 14, Control-click the app and choose **Open** instead.)
-4. On first use, macOS asks whether ARDOP TNC may use the **microphone**.
+2. Open it. macOS asks once whether to open an app downloaded from the
+   internet: choose **Open**.
+3. On first use, macOS asks whether ARDOP TNC may use the **microphone**.
    That is how a TNC hears the radio: allow it. If you decline, the TNC
    hears silence. You can change it later in **Privacy & Security >
    Microphone**.
 
-To use `bin/ardop-tnc` from Terminal, copy it somewhere on your PATH. If
-macOS refuses to run it, clear the quarantine flag:
-`xattr -d com.apple.quarantine /path/to/ardop-tnc`. Run it from Terminal
-the first time, so the microphone prompt is for Terminal.
+To use `bin/ardop-tnc` from Terminal, copy it somewhere on your PATH. Run
+it from Terminal the first time, so the microphone prompt is for Terminal.
+
+(Beta 1's DMG was not signed: macOS said it could not verify the app, and
+it had to be allowed under **System Settings > Privacy & Security > Open
+Anyway**.)
 
 ### Windows 10 or 11 (x64)
 

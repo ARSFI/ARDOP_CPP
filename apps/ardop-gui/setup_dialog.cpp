@@ -24,8 +24,10 @@ namespace {
 
 using form::check;
 using form::combo;
+using form::kNameIniFile;
 using form::note;
 using form::qs;
+using form::saveButtonText;
 using form::ss;
 
 QSpinBox* spin(QWidget* parent, const tnc::Range& r, int value, const QString& tip) {
@@ -41,8 +43,10 @@ QSpinBox* spin(QWidget* parent, const tnc::Range& r, int value, const QString& t
 /// of the system's devices, LightSalmon when not (and says so in words).
 QComboBox* deviceCombo(QWidget* parent, const QString& name, const QStringList& devices, const QString& current,
                        const QString& kind) {
-    const QString tip = QStringLiteral("Installed %1 devices.  Green background indicates device in ini file is "
-                                       "present; red indicates it is not.")
+    const QString tip = (kNameIniFile ? QStringLiteral("Installed %1 devices.  Green background indicates device in "
+                                                       "ini file is present; red indicates it is not.")
+                                      : QStringLiteral("Installed %1 devices.  Green background indicates the saved "
+                                                       "device is present; red indicates it is not."))
                             .arg(kind);
     auto* c = combo(parent, name, devices, current, tip);
     const bool found = devices.contains(current);
@@ -163,8 +167,8 @@ SetupDialog::SetupDialog(const tnc::Setup& s, const QStringList& captureDevices,
     hostColumn->addLayout(hostForm);
 
     auto* buttons = new QDialogButtonBox(this);
-    auto* save = buttons->addButton(tr("Save to ini File"), QDialogButtonBox::AcceptRole);
-    save->setToolTip(tr("Save settings to TNC.ini"));
+    auto* save = buttons->addButton(saveButtonText(), QDialogButtonBox::AcceptRole);
+    save->setToolTip(kNameIniFile ? tr("Save settings to TNC.ini") : tr("Save these settings and close"));
     save->setDefault(true);
     auto* abandon = buttons->addButton(tr("Abandon edits/Close"), QDialogButtonBox::RejectRole);
     abandon->setToolTip(tr("Cancel edits and close form."));
