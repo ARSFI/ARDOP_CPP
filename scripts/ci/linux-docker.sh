@@ -11,6 +11,10 @@
 #   tsan      preset tsan  Clang 19, ThreadSanitizer
 #   package   the headless tar.gz for the container's architecture
 #             (package-linux-headless.sh), into build/ci-docker/dist
+#   package-gui  the x86_64 release packages, the headless tar.gz and the
+#             GUI's AppImage (package-linux-gui.sh), into
+#             build/ci-docker/package-gui/dist.  Always linux/amd64, in its
+#             own image (Dockerfile.gui), which downloads Qt when first built.
 #
 # Each job runs in a fresh container on a clone of the commit that is
 # checked out here: HEAD, not uncommitted changes.  Logs are in
@@ -76,6 +80,16 @@ for job in "$@"; do
         package)
             mkdir -p "$out/dist"
             run dist gcc-14 g++-14 scripts/ci/package-linux-headless.sh /out
+            ;;
+        package-gui)
+            (  # in a subshell: its own image and platform
+                platform=(--platform linux/amd64)
+                image=ardop-ci-local-gui:24.04
+                echo "linux-docker.sh: building the GUI image (the first time, this downloads Qt)" >&2
+                docker build -q "${platform[@]}" -t "$image" -f "$here/Dockerfile.gui" "$here" > /dev/null ||
+                    { echo "linux-docker.sh: cannot build the GUI image" >&2; exit 1; }
+                run package-gui gcc-14 g++-14 scripts/ci/package-linux-gui.sh /out/dist
+            )
             ;;
         *) echo "linux-docker.sh: unknown job $job" >&2; false ;;
     esac || failed=$((failed + 1))

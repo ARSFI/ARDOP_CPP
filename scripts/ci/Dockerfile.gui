@@ -1,0 +1,29 @@
+# The image for "scripts/ci/linux-docker.sh package-gui": Ubuntu 24.04
+# x86_64 with what CI's "GUI Linux" job installs (.github/workflows/ci.yml):
+# GCC 14, Qt's own Qt 6.10.2 binaries (Ubuntu 24.04's Qt is 6.4), what Qt's
+# xcb platform plugin needs, xvfb to start the AppImage, the pinned
+# linuxdeploy, and cyclonedx-python-lib for the strict SBOM schema check.
+# The German locale is for the numeric-locale check of the packaged GUI.
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -q \
+    && apt-get install -y -q --no-install-recommends \
+        ca-certificates curl git cmake make file binutils gcc-14 g++-14 \
+        python3 python3-venv python3-pip locales \
+        libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 \
+        libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+        libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+        libxkbcommon-x11-0 xvfb xauth libglib2.0-0 libdbus-1-3 \
+    && locale-gen de_DE.UTF-8 \
+    && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install -q 'aqtinstall==3.3.*' 'cyclonedx-python-lib[json-validation]==11.*' \
+    && /opt/venv/bin/aqt install-qt -O /opt/qt linux desktop 6.10.2 linux_gcc_64 \
+    && test -d /opt/qt/6.10.2/gcc_64/sbom
+RUN curl -fsSL -o /opt/linuxdeploy-x86_64.AppImage \
+        https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage \
+    && echo "c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  /opt/linuxdeploy-x86_64.AppImage" | sha256sum -c - \
+    && chmod +x /opt/linuxdeploy-x86_64.AppImage
+ENV ARDOP_QT=/opt/qt/6.10.2/gcc_64 \
+    ARDOP_PYTHON=/opt/venv/bin/python \
+    LINUXDEPLOY=/opt/linuxdeploy-x86_64.AppImage
