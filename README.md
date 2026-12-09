@@ -54,6 +54,11 @@ test build replays their seed corpus). The first configure downloads
 miniaudio (the sound card layer) and, for the tests, doctest; both are
 pinned by SHA-256.
 
+GitHub Actions is not running for this repository at present. The CI build
+jobs are run locally instead: `scripts/ci/linux-docker.sh` (GCC 14, Clang
+19, ASan + UBSan and TSan in Docker), `scripts/ci/macos.sh` and
+`scripts\ci\windows.cmd`. See [scripts/ci/README.md](scripts/ci/README.md).
+
 The GUI needs Qt 6.5 or later (Widgets), linked dynamically. With
 Homebrew's Qt on macOS:
 
@@ -91,7 +96,7 @@ build the first four as artifacts:
 | Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them; `bin/ARDOP_Win.exe` and `bin/use-ardop-cpp.ps1`, to run ardop-cpp in place of ARDOP_Win in Winlink Express ([docs/INTEROP.md](docs/INTEROP.md)); notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.AppImage` | `ardop-gui` with its Qt libraries and the X11 (xcb) platform plugin, by Qt's own deployment and `linuxdeploy` (`scripts/packaging/make-appimage.sh`, not CPack); runs on Wayland desktops through XWayland; notices |
-| Linux | `ardop-cpp-<version>-Linux-aarch64.tar.gz` | as the x86_64 tarball, for the Raspberry Pi and other 64-bit Arm Linux (headless). In the releases since 1.0.0-beta.2; no CI job or script in this repository builds it yet, and `draft-release.sh` does not upload it |
+| Linux | `ardop-cpp-<version>-Linux-aarch64.tar.gz` | as the x86_64 tarball, for the Raspberry Pi and other 64-bit Arm Linux (headless). Not built by CI: `scripts/ci/linux-docker.sh package` on an arm64 host ([scripts/ci/README.md](scripts/ci/README.md)) |
 
 ```bash
 cmake --preset release -B build/package -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH=<Qt>
@@ -108,7 +113,8 @@ the Qt modules, and the third-party code compiled in), which is also
 inside the package (`cmake/ArdopSbom.cmake`).
 Pushing a release or beta tag makes CI, once every job has passed, put
 the four packages CI builds and their `.sha256` and `.cdx.json` files in a draft
-GitHub release (a pre-release for a beta), with their checksums in its notes
+GitHub release (a pre-release for a beta), with their checksums in its notes;
+the Arm Linux package is included when it is in the folder
 (`scripts/release/draft-release.sh`); someone with write access then
 publishes it by hand.
 Homebrew's Qt makes a working but larger bundle (its plugins pull in more
@@ -157,5 +163,5 @@ with `xcrun notarytool store-credentials "<profile>" --team-id 646DQ8SSBX`.
 | `tools/vectors`, `tools/upstream_triage.py` | Vector checks against SwiftARDOP; triage of upstream commits |
 | `cmake` | Compiler options, version, dependencies, packaging, SBOM and Qt notices |
 | `packaging` | Icons, the macOS `Info.plist` and entitlements, the Linux desktop file and systemd unit |
-| `scripts` | Packaging (signing, AppImage, SBOM), release (draft release, notarization) and the Winlink Express switch for Windows |
+| `scripts` | Local CI (`scripts/ci`), packaging (signing, AppImage, SBOM), release (draft release, notarization) and the Winlink Express switch for Windows |
 | `docs` | [PORTING.md](docs/PORTING.md) (porting log and every deviation), [VECTORS.md](docs/VECTORS.md) (vector format), [INTEROP.md](docs/INTEROP.md) (interop results), [BETA.md](docs/BETA.md) (notes for testers) |
