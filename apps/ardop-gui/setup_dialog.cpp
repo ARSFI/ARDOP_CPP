@@ -156,11 +156,18 @@ SetupDialog::SetupDialog(const tnc::Setup& s, const QStringList& captureDevices,
     password_ = new QLineEdit(qs(s.password), host);
     password_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
     password_->setToolTip(tr("The optional password for secure Host login"));
+    // Not upstream (docs/PORTING.md): ARDOP_Win always exits when its host
+    // disconnects, which suits a host that launched it, not a user who did.
+    keepRunning_ = check(host, tr("Keep running when the host disconnects"), s.keepRunning,
+                         tr("When you start the TNC yourself (for MacWinlink or Pat), keep it open after the host "
+                            "disconnects, ready for the next connection. A host that starts the TNC (Winlink "
+                            "Express) still closes it, as ARDOP_Win."));
     auto* hostForm = new QFormLayout;
     hostForm->addRow(tr("TCPIP Port#:"), tcpPortText_);
     hostForm->addRow(tr("TCP Address:"), tcpAddress_);
     hostForm->addRow(secureLogin_);
     hostForm->addRow(tr("Password:"), password_);
+    hostForm->addRow(keepRunning_);
     auto* hostColumn = new QVBoxLayout(host);
     hostColumn->addWidget(note(host, tr("These host interface parameters are normally set in the command line when the "
                                         "Host launches the ARDOP Win TNC.")));
@@ -217,6 +224,7 @@ tnc::Setup SetupDialog::setup() const {
     s.tcpPort = ss(tcpPortText_->text());
     s.tcpAddress = ss(tcpAddress_->text());
     s.secureLogin = secureLogin_->isChecked();
+    s.keepRunning = keepRunning_->isChecked();
     s.password = ss(password_->text());
     return s;
 }

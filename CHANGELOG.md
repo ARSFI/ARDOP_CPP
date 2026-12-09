@@ -11,6 +11,17 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+### Changed
+
+- GUI: **ARDOP TNC stays open when its host disconnects, if you started it
+  yourself.** Closing a MacWinlink or Pat session no longer closes the TNC;
+  the next session connects to the same window. Any session is ended and
+  LISTEN is off until a host connects again, as with `ardop-tnc
+  --keep-listening`. Setup > Host Interface > "Keep running when the host
+  disconnects" (on by default) turns it off. A host that starts the TNC with
+  `TCPIP <port> <address>` (Winlink Express) still closes it, as ARDOP_Win
+  does. Not upstream: see docs/PORTING.md.
+
 ### Fixed
 
 - GUI on Linux and macOS: in a locale that writes decimals with a comma

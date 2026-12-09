@@ -61,6 +61,7 @@ private:
     QLineEdit* tcpPortText_ = nullptr;
     QLineEdit* tcpAddress_ = nullptr;
     QCheckBox* secureLogin_ = nullptr;
+    QCheckBox* keepRunning_ = nullptr;
     QLineEdit* password_ = nullptr;
     tnc::Setup base_;  // fields the form does not show (EnablePingACK)
     std::uint16_t tcpPort_ = 0;

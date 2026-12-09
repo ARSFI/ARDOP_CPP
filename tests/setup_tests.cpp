@@ -115,7 +115,7 @@ TEST_CASE("setup: OK's checks: the port, the login password, then the call sign 
     CHECK(c.warning->title == "Invalid Call sign syntax!");
 }
 
-TEST_CASE("setup: OK writes upstream's records in its order") {
+TEST_CASE("setup: OK writes upstream's records in its order, then its own") {
     tnc::Setup s;
     s.callsign = " k1abc ";
     s.captureDevice = "USB Audio CODEC ";
@@ -135,12 +135,33 @@ TEST_CASE("setup: OK writes upstream's records in its order") {
           "FECRepeats=2\r\nFECMode=4PSK.500.100\r\nFECId=True\r\nVersion=" +
               v +
               "\r\nARQConReqRepeats=5\r\nProtoco Mode=ARQ\r\nARQTimeout=120\r\nSlowCPU=False\r\n"
-              "EnablePingACK=True\r\n"
+              "EnablePingACK=True\r\nKeepRunningWhenHostLeaves=True\r\n"
               "\r\n[Radio]\r\nEnable Radio Control=False\r\n");
 
     tnc::writeGraphics(false, true, ini);
     CHECK_FALSE(ini.getBoolean("ARDOP_Win TNC", "Display Waterfall", true));
     CHECK(ini.getBoolean("ARDOP_Win TNC", "Display Spectrum", false));
+}
+
+// Not upstream (docs/PORTING.md): a TNC the user started keeps running when
+// its host disconnects, so closing a MacWinlink or Pat session doesn't close
+// it.  A host that launched it with "TCPIP <port> <address>" still closes it.
+TEST_CASE("setup: keep running when the host disconnects: on by default, only for a TNC the user started") {
+    CHECK(tnc::keepRunningWhenHostLeaves(tnc::IniFile("")));  // no record: on
+    CHECK_FALSE(tnc::keepRunningWhenHostLeaves(tnc::IniFile("[ARDOP_Win TNC]\nKeepRunningWhenHostLeaves=False\n")));
+
+    tnc::Setup s;
+    CHECK(s.keepRunning);
+    s.keepRunning = false;
+    tnc::IniFile ini;
+    tnc::writeSetup(s, 8515, ini);
+    CHECK_FALSE(tnc::keepRunningWhenHostLeaves(ini));
+    CHECK_FALSE(tnc::loadSetup({}, {}, {}, ini).keepRunning);
+
+    CHECK_FALSE(tnc::exitWhenHostLeaves(false, true));  // the user started it: stays up
+    CHECK(tnc::exitWhenHostLeaves(false, false));        // ... unless they turned it off
+    CHECK(tnc::exitWhenHostLeaves(true, true));          // a host launched it: as ARDOP_Win
+    CHECK(tnc::exitWhenHostLeaves(true, false));
 }
 
 TEST_CASE("setup: what OK changes, and when it restarts the sound card") {

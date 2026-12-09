@@ -52,6 +52,7 @@ Setup loadSetup(const protocol::Settings& p, const host::HostSettings& h, const 
     s.accumulateStats = p.accumulateStats;
     // InitializeFromIni's MCB fields that only the window uses.
     s.startMinimized = ini.getBoolean(kIniSection, "StartMinimized", false);
+    s.keepRunning = keepRunningWhenHostLeaves(ini);
     s.displayWaterfall = ini.getBoolean(kIniSection, "Display Waterfall", true);
     s.displaySpectrum = ini.getBoolean(kIniSection, "Display Spectrum", false);
     s.secureLogin = ini.getBoolean(kIniSection, "SecureHostLogin", false);
@@ -60,6 +61,8 @@ Setup loadSetup(const protocol::Settings& p, const host::HostSettings& h, const 
     s.tcpAddress = tcp.address;
     return s;
 }
+
+bool keepRunningWhenHostLeaves(const IniFile& ini) { return ini.getBoolean(kIniSection, kKeepRunningKey, true); }
 
 SetupCheck checkSetup(const Setup& s) {
     SetupCheck c;
@@ -119,6 +122,7 @@ void writeSetup(const Setup& s, std::uint16_t tcpPort, IniFile& ini) {
     ini.writeInteger(sec, "ARQTimeout", s.arqTimeout);
     ini.writeBoolean(sec, "SlowCPU", s.slowCpu);
     ini.writeBoolean(sec, "EnablePingACK", s.enablePingAck);
+    ini.writeBoolean(sec, kKeepRunningKey, s.keepRunning);  // not upstream: after its records
 }
 
 void writeGraphics(bool waterfall, bool spectrum, IniFile& ini) {

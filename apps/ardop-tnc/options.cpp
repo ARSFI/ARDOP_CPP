@@ -257,6 +257,7 @@ std::optional<CommandLine> parseCommandLine(const std::vector<std::string_view>&
     }
     // tmrStartCODEC: 10 s when a host launched the TNC, 2 s otherwise.
     c.engine.codecStartDelay = hostLaunch ? std::chrono::milliseconds(10000) : std::chrono::milliseconds(2000);
+    c.hostLaunched = hostLaunch.has_value();
     if (hostLaunch) {
         c.engine.tcp.port = static_cast<std::uint16_t>(hostLaunch->first);
         c.engine.tcp.address = hostLaunch->second;
