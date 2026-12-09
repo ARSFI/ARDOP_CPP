@@ -7,9 +7,10 @@ here has been built, tagged, pushed or released.
 
 - **Beta.3 is a fixes release.** It carries three user-visible fixes and
   two robustness changes. Nothing on air changes.
-- **Recommended scope:** `main` as it is now, plus one piece of release
-  preparation (the packaging scripts, section 2). No refactoring before the
-  tag.
+- **Scope (decided by the user 2026-12-09):** `main` at `9bedb6d`, plus the
+  packaging scripts (#27, section 2) and "Keep running when the host
+  disconnects" (#25), both merged 2026-12-09 at `c5814cb`. No refactoring
+  before the tag.
 - **Everything is tested locally.** GitHub Actions is still blocked, so the
   tag's CI run will not build or draft anything.
 - **Five packages, as beta.2:** macOS universal DMG (notarized), Windows x64
@@ -19,7 +20,7 @@ here has been built, tagged, pushed or released.
 
 ## 1. What is in main since beta.2
 
-Six pull requests, #19 to #24, merged 2026-12-09. 48 files changed.
+Eight pull requests, #19 to #25 and #27, merged 2026-12-09.
 
 | PR | What | Changes a program? |
 |---|---|---|
@@ -29,15 +30,22 @@ Six pull requests, #19 to #24, merged 2026-12-09. 48 files changed.
 | #22 | GUI: numbers no longer follow the user's locale | yes: `ardop-gui` on macOS and Linux |
 | #23 | Windows: UTF-8 as the programs' code page | yes: `ardop-tnc.exe`, `ardop-gui.exe` |
 | #24 | Close down on SIGHUP, console events and worker exceptions; `call()` no longer waits out its timeout | yes: `ardop-tnc`, `ardop-gui` |
+| #25 | GUI: keep running when the host disconnects, if the user started it (Setup option, on by default) | yes: `ardop-gui` |
+| #27 | `scripts/ci`: the release packages as local scripts, with the GUI job's checks | no |
 
 **On-air and protocol output:** unchanged by intent. The only edits under
 `src/` are comments (8 files, checked line by line with `git diff`). The
 program changes are all in `apps/`. The release checklist still proves this
 with the threshold sweep (section 3, step 2).
 
-**Host-visible change:** one, and only where the old output was wrong.
-In a comma-decimal locale the GUI answered `DISPLAY 7102,000`; it now
-answers `DISPLAY 7102.500`, as in every other locale.
+**Host-visible changes:** two.
+
+- Where the old output was wrong: in a comma-decimal locale the GUI
+  answered `DISPLAY 7102,000`; it now answers `DISPLAY 7102.500`, as in
+  every other locale.
+- A deliberate departure (#25, `docs/PORTING.md`): `ardop-gui` started by
+  the user stays up when its host disconnects. A host that launches it with
+  `TCPIP <port> <address>` (Winlink Express) still closes it, as ARDOP_Win.
 
 ### What the CHANGELOG should say
 
@@ -50,21 +58,26 @@ first: the Windows paths entry has a line that was not re-wrapped.
 A "New in beta 3" list for testers, in this order (most likely to matter
 first):
 
-1. **Comma-decimal locales (German, French, and many others), GUI on macOS
+1. **ARDOP TNC stays open when its host disconnects, if you started it
+   yourself** (MacWinlink, Pat). Closing a session no longer closes the
+   TNC. Setup > Host Interface > "Keep running when the host disconnects"
+   turns it off. Winlink Express, which starts the TNC itself, still
+   closes it.
+2. **Comma-decimal locales (German, French, and many others), GUI on macOS
    and Linux.** Frequencies and other numbers sent to the host, and the ARQ
    session log, used a comma. Fixed. Anyone who saw a host misread the dial
    frequency should retest.
-2. **Windows user names and folders with accented or non-Latin characters.**
+3. **Windows user names and folders with accented or non-Latin characters.**
    Settings and logs could go to a wrongly named folder or fail to save.
    Fixed on Windows 10 version 1903 and later. Upgrade note: settings a
    beta saved in the wrongly named folder are not moved, so an affected
    user sets up once more.
-3. **PTT is released when the terminal or console goes away.** Closing the
+4. **PTT is released when the terminal or console goes away.** Closing the
    terminal (SIGHUP) or the Windows console window, logging off or shutting
    down now closes `ardop-tnc` properly.
-4. **An internal error closes the TNC down instead of ending the program
+5. **An internal error closes the TNC down instead of ending the program
    at once.** PTT is released and the log says why.
-5. **GUI:** a settings dialog opened as the TNC closes no longer hangs for
+6. **GUI:** a settings dialog opened as the TNC closes no longer hangs for
    2 seconds.
 
 Also say plainly: no change to frames, timing or modes since beta.2.
@@ -75,7 +88,7 @@ Steps 1 to 6 of the review's order are done. What remains:
 
 | Finding | What | Size | Risk to on-air or host output | Recommendation |
 |---|---|---|---|---|
-| I1 (rest) | Package builds and GUI checks have no script in the repo | M | none | **Before beta.3** (see below) |
+| I1 (rest) | Package builds and GUI checks have no script in the repo | M | none | **Done before beta.3** (#27; the Windows scripts first run for the beta.3 package) |
 | P11 | Tests left out at configure time are not reported | S | none | after beta.3 |
 | P7 | No SPDX licence lines | S | none | after beta.3 |
 | P8 | CMake: no GUI or package presets, duplicate-library warning | S | none | after beta.3 |
@@ -154,10 +167,10 @@ must merge before the tag.
 
 | Platform | Command | Expect |
 |---|---|---|
-| macOS universal, ASan, TSan | `scripts/ci/macos.sh` | 206 of 206 each |
-| Linux GCC 14, Clang 19, ASan+UBSan, TSan (arm64 containers) | `scripts/ci/linux-docker.sh` | 206 of 206 each, 0 warnings |
-| Linux GCC 14, amd64 (emulated) | `scripts/ci/linux-docker.sh --platform linux/amd64 gcc14` | 206 of 206; **never run yet** |
-| Windows MSVC x64 | `scripts\ci\windows.cmd` on the Windows build PC | 202 of 202, 0 compiler warnings |
+| macOS universal, ASan, TSan | `scripts/ci/macos.sh` | 207 of 207 each |
+| Linux GCC 14, Clang 19, ASan+UBSan, TSan (arm64 containers) | `scripts/ci/linux-docker.sh` | 207 of 207 each, 0 warnings |
+| Linux GCC 14, amd64 (emulated) | `scripts/ci/linux-docker.sh --platform linux/amd64 gcc14` | 207 of 207; **never run yet** |
+| Windows MSVC x64 | `scripts\ci\windows.cmd` on the Windows build PC | 203 of 203, 0 compiler warnings |
 
 Then the proof that nothing on air changed:
 
@@ -273,7 +286,7 @@ Proposed. The numbers are a starting point for the user to adjust.
 
 | # | Decision or action | When |
 |---|---|---|
-| 1 | **Scope:** `main` plus the packaging scripts (recommended), or `main` exactly as it is | before step 1 |
+| 1 | ~~**Scope**~~ Decided 2026-12-09: `main` plus the packaging scripts (#27) and #25 | before step 1 |
 | 2 | Merge the version pull request | step 1 |
 | 3 | **Go-ahead to tag** `v1.0.0-beta.3` and push the tag | step 3 |
 | 4 | Confirm the Developer ID identity and notarization profile are still the ones used for beta.2 | before step 4 |
