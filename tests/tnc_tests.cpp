@@ -6,6 +6,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <clocale>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -14,6 +17,7 @@
 
 #include "ardop/audio/paced_port.hpp"
 #include "ardop/audio/wav.hpp"
+#include "ardop/protocol/monitor.hpp"
 #include "engine.hpp"
 #include "options.hpp"
 #include "radio_setup.hpp"
@@ -713,4 +717,36 @@ TEST_CASE("ardop-tnc: the GUI's own INI file is read when there is one, and --in
     CHECK(c->engine.tcp.port == 8700);  // the command line wins
     CHECK_FALSE(tnc::parseCommandLine({"--ini", (dir / "missing.ini").string()}, error, path));
     std::filesystem::remove_all(dir);
+}
+
+// The GUI's QApplication puts the C library in the user's locale; in a
+// comma-decimal one the modem's snprintf and strtod then wrote "7102,000"
+// to the host and read "7102.5" as 7102 (seen with LANG=de_DE.UTF-8).
+// useClassicNumericLocale, which ardop-gui calls after QApplication, puts
+// the numbers back.
+TEST_CASE("Numbers to and from the host do not follow the user's locale") {
+    const std::string before = std::setlocale(LC_ALL, nullptr);
+    const char* german = nullptr;
+    for (const char* name : {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "de-DE", "German_Germany.1252"}) {
+        if (std::setlocale(LC_ALL, name) != nullptr) {
+            german = name;
+            break;
+        }
+    }
+    if (german == nullptr) {
+        MESSAGE("no German locale on this machine: the locale test checked nothing");
+        return;
+    }
+    // The locale took: this is what the modem's own calls would do in it.
+    char text[32];
+    std::snprintf(text, sizeof text, "%.1f", 0.5);
+    CHECK(std::string(text) == "0,5");
+
+    tnc::useClassicNumericLocale();
+    CHECK(protocol::monitor::offsetText(-12.34, 7) == "Offset:  -12.3 Hz @ 7dB");
+    CHECK(std::strtod("7102.5", nullptr) == 7102.5);
+    std::snprintf(text, sizeof text, "%.3f", 7102.5);
+    CHECK(std::string(text) == "7102.500");
+
+    std::setlocale(LC_ALL, before.c_str());
 }

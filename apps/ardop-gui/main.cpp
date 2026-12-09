@@ -81,6 +81,9 @@ std::string timestamp() {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);  // takes Qt's own arguments out of argv
+    // QApplication has just put the C library in the user's locale; the
+    // modem's numbers must stay as the host interface defines them.
+    ardop::tnc::useClassicNumericLocale();
     QApplication::setApplicationName(QStringLiteral("ARDOP TNC"));
 #if defined(Q_OS_LINUX)
     // The window's icon (macOS takes the bundle's and Windows the program's).
