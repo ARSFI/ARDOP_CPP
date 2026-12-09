@@ -1,6 +1,9 @@
 #include "engine_thread.hpp"
 
 #include <chrono>
+#include <exception>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -101,8 +104,8 @@ bool EngineThread::start(std::string& error) {
 }
 
 void EngineThread::post(std::function<void(Engine&)> action) {
-    if (finished_.load()) return;
     const std::lock_guard lock(actionsMutex_);
+    if (finished_.load()) return;  // under the lock: run() ends under it too
     actions_.push_back(std::move(action));
 }
 
@@ -113,17 +116,44 @@ void EngineThread::stop() {
 
 void EngineThread::run() {
     using namespace std::chrono_literals;
-    while (!stopRequested_.load() && engine_.running()) {
-        std::vector<std::function<void(Engine&)>> actions;
-        {
-            const std::lock_guard lock(actionsMutex_);
-            actions.swap(actions_);
+    // Nothing the modem or an action throws may leave this thread: that
+    // would be std::terminate, with the radio perhaps still keyed.  The
+    // TNC's state is not to be trusted after one, so the loop ends and
+    // shutdown() releases PTT, as for CLOSE.
+    const auto fault = [this](std::string_view what) {
+        const std::string line = "Internal error, closing: " + std::string(what);
+        if (log_) log_(line);
+        queue_.pushLog(line);
+    };
+    try {
+        while (!stopRequested_.load() && engine_.running()) {
+            std::vector<std::function<void(Engine&)>> actions;
+            {
+                const std::lock_guard lock(actionsMutex_);
+                actions.swap(actions_);
+            }
+            for (auto& action : actions) action(engine_);
+            engine_.service(10ms);
         }
-        for (auto& action : actions) action(engine_);
-        engine_.service(10ms);
+    } catch (const std::exception& e) {
+        fault(e.what());
+    } catch (...) {
+        fault("unknown exception");
     }
-    engine_.shutdown();
-    finished_ = true;
+    try {
+        engine_.shutdown();
+    } catch (...) {
+        fault("shutdown failed");
+    }
+    // Actions posted since the last pass are dropped, not left waiting: a
+    // call() for one returns at once instead of after its timeout.
+    std::vector<std::function<void(Engine&)>> dropped;
+    {
+        const std::lock_guard lock(actionsMutex_);
+        finished_ = true;
+        dropped.swap(actions_);
+    }
+    dropped.clear();
     queue_.pushLog("Closed");  // also wakes the GUI to see finished()
 }
 

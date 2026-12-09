@@ -68,6 +68,14 @@ if(UNIX AND ARDOP_BASH)
                      "${PROJECT_SOURCE_DIR}/scripts/release/draft-release.sh")
 endif()
 
+# ardop-tnc closing down on SIGTERM and SIGHUP (apps/ardop-tnc/main.cpp).
+# The port is this test's own; nothing else in the suite uses a fixed one.
+if(UNIX AND ARDOP_BASH AND TARGET ardop-tnc)
+    add_test(NAME tnc_signals
+             COMMAND "${ARDOP_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/tnc/signals_test.sh"
+                     "$<TARGET_FILE:ardop-tnc>" 48715)
+endif()
+
 # The GUI packages' Qt notices and GPL-only module check
 # (cmake/ArdopQtNotices.cmake), on a fixture SBOM and stand-in folders.
 find_package(Python3 COMPONENTS Interpreter QUIET)

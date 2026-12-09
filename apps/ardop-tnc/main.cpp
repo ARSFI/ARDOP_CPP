@@ -6,6 +6,7 @@
 #include <csignal>
 #include <cstdio>
 #include <ctime>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <print>
@@ -18,11 +19,45 @@
 #include "engine.hpp"
 #include "options.hpp"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 std::atomic<bool> stopRequested{false};
+std::atomic<bool> shutDown{false};  // Engine::shutdown has run (PTT released)
 
 extern "C" void onSignal(int) { stopRequested = true; }
+
+#ifdef _WIN32
+// The console's events.  Windows runs this on a thread of its own, and for
+// the window closing, logoff and system shutdown it ends the process as
+// soon as this returns (or after about 5 s), so wait here for main to
+// release PTT and close.
+BOOL WINAPI onConsoleEvent(DWORD event) {
+    stopRequested = true;
+    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) return TRUE;
+    for (int i = 0; i < 400 && !shutDown; ++i) Sleep(10);
+    return TRUE;
+}
+#endif
+
+/// Ctrl-C, a service manager's stop, and the terminal or console going
+/// away all end the loop, so that Engine::shutdown releases PTT.
+void stopOnSignals() {
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
+#ifdef _WIN32
+    SetConsoleCtrlHandler(onConsoleEvent, TRUE);
+#else
+    // The terminal closing.  Under nohup SIGHUP is ignored: leave it so.
+    if (std::signal(SIGHUP, onSignal) == SIG_IGN) std::signal(SIGHUP, SIG_IGN);
+#endif
+}
 
 std::string timestamp() {
     const auto now = std::chrono::system_clock::now();
@@ -90,8 +125,7 @@ int main(int argc, char** argv) {
         }
     };
 
-    std::signal(SIGINT, onSignal);
-    std::signal(SIGTERM, onSignal);
+    stopOnSignals();
 
     ardop::audio::PacedAudioPort nullAudio;
     ardop::audio::DevicePort soundCard({.backend = cl->audioBackend});
@@ -115,8 +149,19 @@ int main(int argc, char** argv) {
         log("Cannot open the host interface: " + error);
         return 1;
     }
-    while (engine.running() && !stopRequested) engine.service(std::chrono::milliseconds(20));
+    // Nothing may leave the loop without shutdown(), which releases PTT.
+    int status = 0;
+    try {
+        while (engine.running() && !stopRequested) engine.service(std::chrono::milliseconds(20));
+    } catch (const std::exception& e) {
+        log(std::string("Internal error, closing: ") + e.what());
+        status = 1;
+    } catch (...) {
+        log("Internal error, closing: unknown exception");
+        status = 1;
+    }
     engine.shutdown();
+    shutDown = true;
     log("Closed");
-    return 0;
+    return status;
 }
