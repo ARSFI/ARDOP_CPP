@@ -10,13 +10,39 @@ the beta is for.
 This is beta software. Watch your transmitter the first few times, and
 keep your usual TNC at hand.
 
+## New in beta 2
+
+- **ARQ bandwidth defaults to 2000MAX.** ARDOP_Win's default is 500MAX.
+  The default only applies when no bandwidth is saved. **If you saved
+  settings in beta 1**, your `ARDOP_Win TNC.ini` keeps
+  `ARQBandwidth=500MAX`. Choose 2000MAX under **ARQ Bandwidth** in
+  **File > Virtual TNC Setup**, or let your host set it (`ARQBW`).
+  Winlink Express and Pat send `ARQBW` before they connect.
+- **The ARQ session statistics log.** At the end of each ARQ session, the
+  TNC adds ARDOP_Win's statistics block to
+  `ARDOP_WinTNC_ARQSession_<date>.log` in its `Logs` folder, as ARDOP_Win
+  does. It does so while **Accumulate Stats** is on in Setup, the
+  default. The headless `ardop-tnc` writes it beside its `--log` file.
+- **An app icon**, redrawn from ARDOP_Win's, on every platform.
+- **macOS:** the DMG is signed with ARSFI's Developer ID and notarized by
+  Apple.
+- **Windows:** `use-ardop-cpp.ps1` now also works in Windows PowerShell
+  5.1 when started with `powershell -File`. That was beta 1's known issue.
+- **The window:**
+  - the waterfall shows only the part ARDOP_Win shows, with 1500 Hz in
+    the middle;
+  - on macOS and Linux the setup forms say **Save Settings**, not "Save to
+    ini File".
+
 ## What is in each package
 
 | Package | Contents |
 |---|---|
 | `ardop-cpp-<version>-macOS-universal.dmg` | `ARDOP TNC.app` (the TNC with its window), `bin/ardop-tnc` (headless, for Terminal), the licence and notices |
 | `ardop-cpp-<version>-Windows-x64.zip` | `bin\ardop-gui.exe` (the TNC with its window), `bin\ardop-tnc.exe` (headless), `bin\ARDOP_Win.exe` and `bin\use-ardop-cpp.ps1` (for Winlink Express, below), the Qt and Visual C++ runtime DLLs, the licence and notices |
-| `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc` (headless only, for now), a systemd user unit, the licence and notices |
+| `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc` (headless), a systemd user unit, the licence and notices |
+| `ardop-cpp-<version>-Linux-x86_64.AppImage` | the TNC with its window (`ardop-gui`) and its Qt libraries, in one file |
+| `ardop-cpp-<version>-Linux-aarch64.tar.gz` | as the x86_64 tarball, for the Raspberry Pi and other 64-bit Arm Linux (headless) |
 
 Each package has a `.sha256` file beside it. To check a download:
 `shasum -a 256 -c <file>.sha256` on macOS, `sha256sum -c <file>.sha256` on
@@ -55,9 +81,15 @@ Anyway**.)
 3. If SmartScreen says "Windows protected your PC", click **More info**,
    then **Run anyway**.
 
-### Linux (headless)
+### Linux (x86_64, and arm64 headless)
 
-Unpack the tarball and put `bin/ardop-tnc` on your PATH (the systemd unit
+The Linux packages need glibc 2.38 or newer, for example Ubuntu 24.04,
+Debian 13 or Fedora 39. Raspberry Pi OS Bookworm (glibc 2.36) is too old.
+
+For the window, make the AppImage executable (`chmod +x` it) and run it.
+On Wayland desktops it runs through XWayland.
+
+For the headless TNC, unpack the tarball and put `bin/ardop-tnc` on your PATH (the systemd unit
 expects `~/.local/bin/ardop-tnc`). If the sound devices you expect are
 missing, list what it sees with `ardop-tnc --list-devices`. Use
 `--audio-backend alsa` to get ALSA devices where PipeWire or PulseAudio is
@@ -159,9 +191,12 @@ one, with the reason.
     reading what the TNC sends (over 16 MiB), is disconnected.
 - A `PINGACK` is always reported to the host. ARDOP_Win's 5 s window
   depended on your time zone.
+- With no bandwidth saved, ARQ sessions use 2000MAX, not 500MAX.
+- The ARQ session statistics log names ARDOP_CPP and its version, and
+  always writes dates as `2026-12-08`, whatever the computer's date
+  format.
 - **Not ported:**
   - CAT rig control;
-  - the ARQ session statistics log (`ARDOP_WinTNC_ARQSession_*.log`);
   - the test form and the `.chm` help.
 - No OFDM, LDPC or Burst modes: those belong to ARDOP 2.
 
