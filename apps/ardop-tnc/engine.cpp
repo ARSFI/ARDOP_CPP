@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -27,6 +28,8 @@ double driveGain(int driveLevel) {
 }
 
 }  // namespace
+
+void useClassicNumericLocale() { std::setlocale(LC_NUMERIC, "C"); }
 
 Engine::Engine(EngineOptions options, audio::AudioPort& audio, Clock clock, LogSink logSink)
     : options_(std::move(options)),

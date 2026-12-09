@@ -11,7 +11,13 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
-Nothing that changes the programs yet.
+### Fixed
+
+- GUI on Linux and macOS: in a locale that writes decimals with a comma
+  (German, French and many others), numbers sent to the host and written to
+  the ARQ session log used the comma, and a number from the host lost its
+  decimals: `DISPLAY` answered `7102,000` for 7102.5. The TNC's numbers are
+  now the same in every locale. The headless `ardop-tnc` was not affected.
 
 ### Build and release
 

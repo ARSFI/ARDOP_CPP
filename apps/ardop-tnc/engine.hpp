@@ -56,6 +56,16 @@ struct EngineOptions {
     std::string sessionLogDir;
 };
 
+/// Puts the C library's number formatting and parsing back in the "C"
+/// locale (LC_NUMERIC).  The modem and the host interface print and read
+/// numbers with snprintf and strtod, which follow the process's locale: in
+/// a comma-decimal one, "DISPLAY" would answer 7102,000 and the ARQ session
+/// log could not be parsed.  A program that lets something set the user's
+/// locale calls this afterwards: ardop-gui does, since QApplication calls
+/// setlocale(LC_ALL, "") on macOS and Linux.  Qt's own text is not affected
+/// (it uses QLocale).
+void useClassicNumericLocale();
+
 /// A line for the log: what, and the text.
 using LogSink = std::function<void(std::string_view)>;
 
