@@ -13,6 +13,12 @@ Add an entry here in the pull request that makes the change, under
 
 Nothing that changes the programs yet.
 
+### Build and release
+
+- `scripts/ci`: the CI build jobs as local scripts (Linux in Docker, macOS,
+  Windows), and the Arm Linux package.
+- `draft-release.sh` uploads the Arm Linux package when it is present.
+
 ## 1.0.0-beta.2 (2026-12-09)
 
 ### Changed

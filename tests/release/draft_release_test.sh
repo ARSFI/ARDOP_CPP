@@ -86,6 +86,24 @@ check "  notes list each package's SHA-256" grep -q \
     "$FAKE_GH_LOG.notes"
 check "  notes say the packages are not signed" grep -q '^These packages are not signed yet' "$FAKE_GH_LOG.notes"
 
+# The Arm Linux package, when it is there: checked, listed and uploaded too.
+packages 1.0.0-beta.2
+arm=ardop-cpp-1.0.0-beta.2-Linux-aarch64.tar.gz
+echo arm > "$work/dist/$arm"
+echo "$(sha256 "$work/dist/$arm")  $arm" > "$work/dist/$arm.sha256"
+echo '{"bomFormat": "CycloneDX"}' > "$work/dist/$arm.cdx.json"
+FAKE_GH_VIEW=none run v1.0.0-beta.2
+check "the Arm Linux package is uploaded when present" test "$status" -eq 0
+check "  with its sum and SBOM" logged "release create .*$arm .*$arm\.sha256 .*$arm\.cdx\.json\$"
+check "  and listed in the notes" grep -q "^| \`$arm\` | \`$(sha256 "$work/dist/$arm")\` |\$" "$FAKE_GH_LOG.notes"
+echo changed >> "$work/dist/$arm"
+FAKE_GH_VIEW=none run v1.0.0-beta.2
+check "  and refused when it does not match its .sha256" test "$status" -eq 1
+rm "$work/dist/$arm.cdx.json"
+echo "$(sha256 "$work/dist/$arm")  $arm" > "$work/dist/$arm.sha256"
+FAKE_GH_VIEW=none run v1.0.0-beta.2
+check "  or has no SBOM" test "$status" -eq 1
+
 # A notarized DMG: the notes say so.
 packages 1.0.0-beta.2
 FAKE_GH_VIEW=none FAKE_NOTARIZED=1 run v1.0.0-beta.2

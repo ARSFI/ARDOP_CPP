@@ -12,7 +12,10 @@
 # Linux AppImage for the tag's version (cmake/ArdopPackaging.cmake and
 # scripts/packaging/make-appimage.sh name them), each with its .sha256
 # and matching it, and its SBOM (.cdx.json: cmake/ArdopSbom.cmake, and
-# make-appimage.sh for the AppImage).  Then it creates the draft, marked
+# make-appimage.sh for the AppImage).  The headless package for 64-bit Arm
+# Linux (Linux-aarch64.tar.gz) is checked and uploaded the same way when it
+# is in the folder: CI does not build it, a release made by hand does
+# (scripts/ci/README.md).  Then it creates the draft, marked
 # as a pre-release for a beta (v1.0.0-beta.1), or, when a draft for the
 # tag is already there (a re-run), replaces its files and notes.  A published
 # release is never changed.  Only those who can write to the repository
@@ -40,10 +43,12 @@ sha256() {
 # The packages, and for each its .sha256 ("<hash>  <file name>", as CPack
 # writes it; a CR is ignored).
 platforms="macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz Linux-x86_64.AppImage"
+optional="Linux-aarch64.tar.gz"
 files=()
 rows=""
-for platform in $platforms; do
+for platform in $platforms $optional; do
     package=ardop-cpp-$version-$platform
+    if [[ " $optional " == *" $platform "* && ! -f $dir/$package ]]; then continue; fi
     [[ -f $dir/$package ]] || fail "$dir/$package is missing"
     [[ -f $dir/$package.sha256 ]] || fail "$dir/$package.sha256 is missing"
     read -r expected named < <(tr -d '\r' < "$dir/$package.sha256") || true
