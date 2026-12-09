@@ -57,7 +57,8 @@ pinned by SHA-256.
 GitHub Actions is not running for this repository at present. The CI build
 jobs are run locally instead: `scripts/ci/linux-docker.sh` (GCC 14, Clang
 19, ASan + UBSan and TSan in Docker), `scripts/ci/macos.sh` and
-`scripts\ci\windows.cmd`. See [scripts/ci/README.md](scripts/ci/README.md).
+`scripts\ci\windows.cmd`. The release packages have scripts there too. See
+[scripts/ci/README.md](scripts/ci/README.md).
 
 The GUI needs Qt 6.5 or later (Widgets), linked dynamically. With
 Homebrew's Qt on macOS:

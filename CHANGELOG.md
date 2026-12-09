@@ -36,6 +36,9 @@ Add an entry here in the pull request that makes the change, under
 - `scripts/ci`: the CI build jobs as local scripts (Linux in Docker, macOS,
   Windows), and the Arm Linux package.
 - `draft-release.sh` uploads the Arm Linux package when it is present.
+- `scripts/ci`: the release packages as local scripts too (macOS DMG,
+  Windows ZIP, Linux x86_64 tarball and AppImage), with the checks CI's
+  GUI job makes of each.
 
 ## 1.0.0-beta.2 (2026-12-09)
 
