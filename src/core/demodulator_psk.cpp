@@ -85,7 +85,7 @@ enum class CarrierResult { pass, fail, threw };
 // CRC; the byte count selects the data.  Upstream's Array.Copy throws when
 // the count is longer than the block (only after a false CRC match).
 // `confirm`: a CRC that checks is trusted only if the RS parity agrees, and
-// no count may exceed the data (confirmCrcWithParity, plan 05 item 16; off
+// no count may exceed the data (confirmCrcWithParity, docs/PORTING.md; off
 // as upstream by default).
 CarrierResult checkCarrier(std::span<const std::uint8_t> raw, int rsLen, std::uint8_t frameType,
                            const ReedSolomon8& rs, bool confirm, std::vector<std::uint8_t>& out) {

@@ -1,5 +1,4 @@
-# The Qt notices that go into the GUI packages beside the LGPLv3 texts
-# (plan 02, B2):
+# The Qt notices that go into the GUI packages beside the LGPLv3 texts:
 #   licenses/Qt-third-party.md   the third-party components inside the Qt
 #                                libraries and plugins, with licence,
 #                                copyright and source, generated from Qt's

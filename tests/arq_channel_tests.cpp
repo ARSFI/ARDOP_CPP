@@ -77,7 +77,7 @@ TEST_CASE("PING is answered with PingAck and reported to both hosts") {
     CHECK(l.b.sent.size() == static_cast<std::size_t>(l.b.sentCount("PingAck")));
 }
 
-TEST_CASE("PING with one try is reported too (plan 05 item 10: every PingAck in DISC)") {
+TEST_CASE("PING with one try is reported too (every PingAck in DISC)") {
     // Upstream's window (5 s after the last PING *repeat*) never opens for
     // a single try at UTC; the port reports every PingAck, as ARDOP_Win
     // does west of UTC.

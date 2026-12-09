@@ -299,7 +299,7 @@ void Modem::frameReceived(int frameType, const core::DecodedFrame& frame) {
             frame.ok ? monitor::ReceivedFrame::Phase::decoded : monitor::ReceivedFrame::Phase::failed}});
     }
     // DecodeFrame's PingAck case (decoded only in DISC): to the host.
-    // Deliberate deviation (plan 05 item 10, 2026-12-07): every PingAck is
+    // Deliberate deviation (docs/PORTING.md, 2026-12-07): every PingAck is
     // reported.  Upstream reports only within 5 s of the last PING repeat,
     // but compares local Now with a UTC time, so in practice the window
     // depends on the time zone (always open in the Americas, never east of

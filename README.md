@@ -15,14 +15,16 @@ winlink.org.
   ARDOP_Win 1.0.2.9: the betas are 1.0.0-beta.1, beta.2, ..., then 1.0.0
   and 1.0.x fixes. 2.0.0 is kept for **ARDOP 2**, once Phil's new work is
   in. The TNC says which it is in the About box, its log, and the host's
-  `VERSION` reply (`ARDOP_CPP_1.0.0-BETA.1`); release and beta tags are
-  `v<version>` (`v1.0.0-beta.1`).
+  `VERSION` reply (`ARDOP_CPP_1.0.0-BETA.2`); release and beta tags are
+  `v<version>` (`v1.0.0-beta.2`). [CHANGELOG.md](CHANGELOG.md) lists what
+  each one changed.
 - **Status:** milestones M0 to M3 are done: the modem and protocol
   reproduce ARDOP_Win 1.0.2.9 frame for frame (`tests/vectors` holds
   ARDOP_Win's own frames, noisy and channel cases, and scripted ARQ
   exchanges). M4, the headless TNC `ardop-tnc`, interoperates with
-  ardopcf and Pat on Linux and macOS ([docs/INTEROP.md](docs/INTEROP.md));
-  the Winlink Express check on Windows is still to run. M5, the Qt GUI
+  ardopcf and Pat on Linux and macOS, and on Windows with ARDOP_Win
+  1.0.2.9 in Winlink Express, over real audio through a channel simulator
+  ([docs/INTEROP.md](docs/INTEROP.md)). M5, the Qt GUI
   `ardop-gui`, has ARDOP_Win's window, menus, setup form and the PTT part
   of its Optional Radio Setup; the live screen-reader checks are still to
   run. M6 has started: CI builds unsigned packages (below); a release's
@@ -48,8 +50,9 @@ ctest --preset debug
 Other presets: `release`, `ci` (warnings as errors), `macos-universal`,
 `asan`, `tsan`, and `fuzz` (libFuzzer targets for the host link, Reed-Solomon
 and the receive path; Clang with libFuzzer, see `fuzz/CMakeLists.txt`; every
-test build replays their seed corpus). The first configure downloads doctest
-(tests only, pinned by SHA-256).
+test build replays their seed corpus). The first configure downloads
+miniaudio (the sound card layer) and, for the tests, doctest; both are
+pinned by SHA-256.
 
 The GUI needs Qt 6.5 or later (Widgets), linked dynamically. With
 Homebrew's Qt on macOS:
@@ -79,14 +82,16 @@ Radio Setup form, as `<file>-radio.png`), and
 ### Packages
 
 `cpack` (or the `package` target) makes the download packages, unsigned
-(ad hoc on macOS) unless a Developer ID is configured (below). They are built by CI (the GUI jobs) as artifacts:
+(ad hoc on macOS) unless a Developer ID is configured (below). CI's GUI jobs
+build the first four as artifacts:
 
 | Platform | Package | Contents |
 |---|---|---|
-| macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.1-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
+| macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.2-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
 | Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them; `bin/ARDOP_Win.exe` and `bin/use-ardop-cpp.ps1`, to run ardop-cpp in place of ARDOP_Win in Winlink Express ([docs/INTEROP.md](docs/INTEROP.md)); notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.AppImage` | `ardop-gui` with its Qt libraries and the X11 (xcb) platform plugin, by Qt's own deployment and `linuxdeploy` (`scripts/packaging/make-appimage.sh`, not CPack); runs on Wayland desktops through XWayland; notices |
+| Linux | `ardop-cpp-<version>-Linux-aarch64.tar.gz` | as the x86_64 tarball, for the Raspberry Pi and other 64-bit Arm Linux (headless). In the releases since 1.0.0-beta.2; no CI job or script in this repository builds it yet, and `draft-release.sh` does not upload it |
 
 ```bash
 cmake --preset release -B build/package -DARDOP_BUILD_GUI=ON -DARDOP_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH=<Qt>
@@ -94,7 +99,7 @@ cmake --build build/package
 cpack --config build/package/CPackConfig.cmake -B build/package/packages
 ```
 
-A build of a release or beta tag (`v1.0.0-beta.1`) must match the version
+A build of a release or beta tag (`v1.0.0-beta.2`) must match the version
 in CMakeLists.txt, `project(VERSION)` plus `ARDOP_VERSION_PRERELEASE`
 (configure stops otherwise); other builds are named
 `<version>-<git describe>`. Each package has a `.sha256` beside it, and a
@@ -102,7 +107,7 @@ CycloneDX SBOM (`.cdx.json`: every file in the package with its SHA-256,
 the Qt modules, and the third-party code compiled in), which is also
 inside the package (`cmake/ArdopSbom.cmake`).
 Pushing a release or beta tag makes CI, once every job has passed, put
-the four packages and their `.sha256` and `.cdx.json` files in a draft
+the four packages CI builds and their `.sha256` and `.cdx.json` files in a draft
 GitHub release (a pre-release for a beta), with their checksums in its notes
 (`scripts/release/draft-release.sh`); someone with write access then
 publishes it by hand.
@@ -134,16 +139,23 @@ with `xcrun notarytool store-credentials "<profile>" --team-id 646DQ8SSBX`.
 
 | Path | Contents |
 |---|---|
-| `src/core` | DSP and framing; pure, deterministic. `vb.hpp` holds VB.NET numeric semantics. |
-| `src/protocol` | ARQ, FEC, busy detection (M3) |
-| `src/host` | Host command interpreter and TCP interface (M4) |
-| `src/audio` | `AudioPort` interface; miniaudio backend (M4) |
-| `apps/ardop-tnc` | Headless TNC |
+| `src/core` | DSP and framing: modulators, demodulators, Reed-Solomon, CRC, the busy detector. Pure and deterministic. `vb.hpp` holds VB.NET numeric semantics. |
+| `src/protocol` | The modem: ARQ, FEC, the monitor feed and session statistics. Single-threaded, with an injected clock. |
+| `src/host` | Host command interpreter and TCP interface |
+| `src/audio` | `AudioPort` interface, the 12 kHz resampler, and sound cards on miniaudio |
+| `src/rig` | Serial ports, and PTT on their RTS/DTR lines |
 | `src/display` | The GUI's graphics and status (waterfall, spectrum, constellation, label rules) as plain canvases and text, without Qt |
-| `apps/ardop-gui` | Qt 6 GUI: ARDOP_Win's window over the same engine as ardop-tnc (M5) |
+| `apps/ardop-tnc` | Headless TNC, and the engine, settings and INI code the GUI shares |
+| `apps/ardop-gui` | Qt 6 GUI: ARDOP_Win's window over the same engine as ardop-tnc |
 | `apps/ardop-win-launcher` | `ARDOP_Win.exe` for a Winlink Express install: starts ardop-cpp with that install's INI and logs (Windows) |
 | `tests` | doctest unit and vector tests; `tests/vectors` is the shared corpus ([format](docs/VECTORS.md)) |
-| `tools` | `ardopwin-harness` (ARDOP_Win 1.0.2.9 run headless: makes and decodes vectors), `vectors/check_swiftardop.py`, `upstream_triage.py` |
-| `docs` | Porting log and vector format |
-
-Planning documents: `~/Developer/ARDOP/ardop-cpp-plan/`.
+| `fuzz` | libFuzzer targets and their seed corpus; every test build replays the seeds |
+| `tools/ardopwin-harness` | ARDOP_Win 1.0.2.9 run headless: makes and decodes the vectors |
+| `tools/channel` | Test-only HF channel simulator, `ardop-channel` and the weak-signal sweep `ardop-thresholds` |
+| `tools/decode` | `ardop-decode`: decodes WAV recordings, such as those `--write-wav` makes |
+| `tools/interop` | Scripts that drive two TNCs through their host ports ([docs/INTEROP.md](docs/INTEROP.md)) |
+| `tools/vectors`, `tools/upstream_triage.py` | Vector checks against SwiftARDOP; triage of upstream commits |
+| `cmake` | Compiler options, version, dependencies, packaging, SBOM and Qt notices |
+| `packaging` | Icons, the macOS `Info.plist` and entitlements, the Linux desktop file and systemd unit |
+| `scripts` | Packaging (signing, AppImage, SBOM), release (draft release, notarization) and the Winlink Express switch for Windows |
+| `docs` | [PORTING.md](docs/PORTING.md) (porting log and every deviation), [VECTORS.md](docs/VECTORS.md) (vector format), [INTEROP.md](docs/INTEROP.md) (interop results), [BETA.md](docs/BETA.md) (notes for testers) |

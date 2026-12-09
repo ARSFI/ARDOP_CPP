@@ -1,5 +1,5 @@
 # Fails if a directory holds any Qt module that open-source Qt offers only
-# under the GPL (plan 02, B2).  ardop-gui uses Qt under the LGPLv3, which
+# under the GPL.  ardop-gui uses Qt under the LGPLv3, which
 # leaves the port's own licence (MIT) alone; a GPL-only module would not.
 #
 # Run at install time on the deployed package (apps/ardop-gui), so it sees
@@ -48,7 +48,7 @@ endforeach()
 if(_ardop_found)
     list(JOIN _ardop_found "\n  " _ardop_list)
     message(FATAL_ERROR
-        "GPL-only Qt modules in ${ARDOP_QT_CHECK_DIR} (ardop-gui must use LGPL Qt modules only; "
-        "plan 02 B2):\n  ${_ardop_list}")
+        "GPL-only Qt modules in ${ARDOP_QT_CHECK_DIR} (ardop-gui must use LGPL Qt modules "
+        "only):\n  ${_ardop_list}")
 endif()
 message(STATUS "No GPL-only Qt modules in ${ARDOP_QT_CHECK_DIR}")

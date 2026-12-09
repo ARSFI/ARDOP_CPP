@@ -9,7 +9,7 @@ libraries and plugins is a package there, named <Target>_Attribution_<id>
 (from the component's qt_attribution.json), or Bundled<Library> for the
 libraries Qt builds itself (FreeType, HarfBuzz, libpng, PCRE2, zlib, ...).
 This writes them out, with their licence, copyright and source, as the
-attribution the LGPLv3 checklist in the plan calls for (plan 02, B2).
+attribution the LGPLv3 asks for (THIRD_PARTY_NOTICES.md).
 
 Components used only by Qt's tests or build tools are left out; anything
 else is listed, even if a given package deploys fewer plugins: listing a
