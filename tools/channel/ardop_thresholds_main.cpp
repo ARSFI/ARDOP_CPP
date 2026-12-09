@@ -11,7 +11,7 @@
 // rows where SwiftARDOP's figure comes from a change of its own.  --full
 // runs every step instead of stopping below the first failing one; --counts
 // prints the decodes at each step.  --phase-ramp-fix turns on upstream's
-// 2026-10-10 CorrectPhaseForTuningOffset fix (ReceiveSettings, plan 05 item 9);
+// 2026-10-10 CorrectPhaseForTuningOffset fix (ReceiveSettings);
 // --refine600 SwiftARDOP's 600 baud timing refinement (item 11).
 
 #include <algorithm>

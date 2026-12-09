@@ -1,4 +1,4 @@
-// The receive guard of plan 05 item 16 (confirmCrcWithParity), a deviation
+// The receive guard (confirmCrcWithParity; docs/PORTING.md), a deviation
 // from ARDOP_Win 1.0.2.9: a data block whose CRC checks is trusted only if
 // its Reed-Solomon parity agrees, and no count may exceed the data
 // (upstream's 1.0.3.0 check, 8f6ebc5).  ARDOP 1's CRC-16 (intPoly &H8810) is
@@ -6,7 +6,7 @@
 // Reed-Solomon, so some damaged blocks pass as received.
 //
 // The two blocks from the 2026-12-08 compatibility runs on the bench
-// (ardop-cpp-plan/12-ardopwin-compat-144.md, 12-compat-evidence/) are the
+// (docs/INTEROP.md) are the
 // regression cases: the exact bytes sent and the errors received.  Each is
 // checked block by block, then as a whole frame through the receiver, then a
 // damaged frame goes through a two-modem ARQ session.

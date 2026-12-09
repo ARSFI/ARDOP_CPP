@@ -1,4 +1,4 @@
-# Fuzz targets (plan 04, CI): the host link's framers and command set, the
+# Fuzz targets: the host link's framers and command set, the
 # Reed-Solomon block correction, and the receive path on raw audio.  Each
 # target is one LLVMFuzzerTestOneInput:
 #

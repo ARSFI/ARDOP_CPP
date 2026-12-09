@@ -1,5 +1,5 @@
 # miniaudio 0.11.26 (public domain or MIT-0) - sound devices for ardop_audio.
-# Plan 05 item 4, decided 2026-12-07.  Pinned by SHA-256; only miniaudio.c
+# Chosen 2026-12-07.  Pinned by SHA-256; only miniaudio.c
 # and miniaudio.h are compiled (as C, warnings off: third-party code), with
 # the decoding, encoding, node graph, resource manager and engine left out.
 

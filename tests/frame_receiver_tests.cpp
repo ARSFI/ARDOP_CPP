@@ -175,7 +175,7 @@ TEST_CASE("FrameReceiver decodes the ardopcf captures as ARDOP_Win does") {
     CHECK(decoded == 9);
 }
 
-TEST_CASE("refine600BaudTiming (plan 05 item 11) on every 600 baud vector and capture") {
+TEST_CASE("refine600BaudTiming on every 600 baud vector and capture") {
     // SwiftARDOP's timing refinement is a receive-only deviation, off by
     // default.  With it on, every 600 baud WAV ARDOP_Win decodes must still
     // decode to the same data; the ones it fails may now decode.

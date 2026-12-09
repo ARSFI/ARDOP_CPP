@@ -923,7 +923,7 @@ bool Modem::getNextArqFrame() {
     }
     if (state_ == ProtocolState::disc && pingRepeats_ > 0) {
         if (++repeatCount_ <= pingRepeats_ && pingRepeating_) {
-            return true;  // upstream also sets dttLastPINGSent: unused here (PINGACK, plan 05 item 10)
+            return true;  // upstream also sets dttLastPINGSent: unused here (PINGACK, docs/PORTING.md)
         }
         pingRepeats_ = 0;
         post(monitor::Activity{});  // hide the "Pinging" item

@@ -90,7 +90,7 @@ struct ReceiveSettings {
     int tuningRange = 100;  // MCB.TuningRange (Hz)
     int squelch = 5;        // MCB.Squelch
     bool slowCpu = false;   // MCB.SlowCPU
-    // The receive guard of plan 05 item 16 (confirmCrcWithParity in
+    // The receive guard (docs/PORTING.md; confirmCrcWithParity in
     // frame_decoder.hpp): a data block whose CRC checks is accepted as
     // received only if its RS parity agrees, otherwise RS must correct it,
     // and no block may claim more bytes than it carries.  Upstream's 1.0.3.0
@@ -102,7 +102,7 @@ struct ReceiveSettings {
     // until a noise sweep shows it helps: see docs/PORTING.md.
     bool phaseRampFix = false;
     // SwiftARDOP's 600 baud symbol-timing refinement (refine600BaudTiming()).
-    // A deliberate receive-only deviation (plan 05 item 11): off until it is
+    // A deliberate receive-only deviation (docs/PORTING.md): off until it is
     // checked against the ardop_win 600 baud vectors and ardopcf captures.
     bool refine600BaudTiming = false;
     // MCB.AccumulateStats ("Accum Stats"): count the ReceiveStats below.

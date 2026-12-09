@@ -18,7 +18,7 @@ inline std::string ss(const QString& s) { return s.toStdString(); }
 
 /// Whether the forms name the INI file, as ARDOP_Win's do ("Save to ini
 /// File").  Windows users know ARDOP_Win's INI file; on macOS and Linux
-/// the forms just say settings (plan 16), though the file is the same.
+/// the forms just say settings, though the file is the same.
 #ifdef Q_OS_WIN
 inline constexpr bool kNameIniFile = true;
 #else

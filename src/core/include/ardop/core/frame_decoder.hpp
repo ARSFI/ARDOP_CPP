@@ -28,7 +28,7 @@ struct CorrectedBlock {
 std::optional<CorrectedBlock> correctRawDataWithRs(std::span<const std::uint8_t> raw, int dataLen, int rsLen,
                                                    std::uint8_t frameType, bool confirmWithParity = false);
 
-/// The receive guard of plan 05 item 16, a deviation from 1.0.2.9.
+/// The receive guard (docs/PORTING.md), a deviation from 1.0.2.9.
 ///
 /// 1.0.2.9 accepts a block as received whenever its CRC checks, before
 /// Reed-Solomon.  ARDOP 1's CRC (intPoly &H8810) is x^4 (x^12 + x^11 + x^7

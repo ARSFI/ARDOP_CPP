@@ -112,7 +112,7 @@ elseif(APPLE OR WIN32)
         NO_UNSUPPORTED_PLATFORM_ERROR)
     install(SCRIPT "${ardop_gui_deploy}" COMPONENT gui)
     # The deploy tools copy every input-context plugin the Qt install has.
-    # Qt Virtual Keyboard's (a GPL-only module, plan 02 B2; and of no use to
+    # Qt Virtual Keyboard's (a GPL-only module; and of no use to
     # a desktop TNC) comes along when that module is installed, as in
     # Homebrew's Qt: remove it before signing and before the GPL check.
     install(CODE [[

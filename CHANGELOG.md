@@ -1,0 +1,77 @@
+# Changelog
+
+What changed in each release of ARDOP_CPP, newest first. Versions are
+explained in [README.md](README.md): 1.x is ARDOP 1, at parity with
+ARDOP_Win 1.0.2.9. Every deliberate difference from ARDOP_Win is in
+[docs/PORTING.md](docs/PORTING.md), and [docs/BETA.md](docs/BETA.md) has
+the notes for testers.
+
+Add an entry here in the pull request that makes the change, under
+"Unreleased"; the release commit renames that heading to the version.
+
+## Unreleased
+
+Nothing that changes the programs yet.
+
+## 1.0.0-beta.2 (2026-12-09)
+
+### Changed
+
+- **ARQ bandwidth defaults to 2000MAX**, not ARDOP_Win's 500MAX. The default
+  applies only when no bandwidth is saved and before a host sends `ARQBW`.
+  An `ARDOP_Win TNC.ini` saved by beta 1 keeps `ARQBandwidth=500MAX`.
+- GUI: the waterfall shows only the part ARDOP_Win shows, with 1500 Hz in
+  the middle.
+- GUI on macOS and Linux: the setup forms say "Save Settings", not "Save to
+  ini File".
+- GUI on Linux: the app is named `ardop-tnc` to desktops, so docks find its
+  icon.
+
+### Added
+
+- **ARQ session statistics log.** At the end of each ARQ session the TNC
+  adds ARDOP_Win's statistics block to
+  `ARDOP_WinTNC_ARQSession_<date>.log`, while "Accumulate Stats" is on (the
+  default). `ardop-gui` writes it in its `Logs` folder; `ardop-tnc` writes
+  it beside its `--log` file.
+- An app icon, redrawn from ARDOP_Win's, on every platform.
+- A headless package for 64-bit Arm Linux,
+  `ardop-cpp-<version>-Linux-aarch64.tar.gz`.
+
+### Fixed
+
+- Windows: `use-ardop-cpp.ps1` now works in Windows PowerShell 5.1 when
+  started with `powershell -File`. This was beta 1's known issue.
+
+### Packaging
+
+- macOS: the DMG is signed with ARSFI's Developer ID and notarized by Apple.
+
+## 1.0.0-beta.1 (2026-12-08)
+
+The first beta.
+
+- The modem and protocol of ARDOP_Win 1.0.2.9 (classic modes only: no OFDM,
+  LDPC or Burst), checked frame for frame against ARDOP_Win's own vectors.
+- `ardop-tnc`, the headless TNC, and `ardop-gui`, the TNC with ARDOP_Win's
+  window, menus, setup form and the PTT part of Optional Radio Setup.
+- The standard ARDOP TCP host interface, for Winlink Express, Pat and
+  MacWinlink. `VERSION` answers `ARDOP_CPP_<version>`.
+- Sound cards through miniaudio; PTT by the host, or on a serial port's
+  RTS/DTR lines. CAT rig control is not ported.
+- Windows: `ARDOP_Win.exe` and `use-ardop-cpp.ps1`, to run ARDOP_CPP in place
+  of ARDOP_Win in a Winlink Express install.
+- Differences from ARDOP_Win 1.0.2.9, all listed in `docs/PORTING.md`. The
+  main ones:
+  - a received data block whose CRC passes must also agree with its
+    Reed-Solomon parity (the receive guard);
+  - a `PINGACK` is always reported to the host;
+  - PTT is released if the sound card stops taking a frame, and by a
+    separate timer if the TNC is stuck;
+  - a host that sends an endless command line, or stops reading, is
+    disconnected.
+- Packages: macOS universal DMG, Windows x64 ZIP, Linux x86_64 tar.gz
+  (headless) and AppImage (GUI), each with a SHA-256 file and a CycloneDX
+  SBOM.
+- Known issue: `use-ardop-cpp.ps1` fails in Windows PowerShell 5.1 when
+  started with `powershell -File`.

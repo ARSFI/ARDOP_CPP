@@ -1,4 +1,4 @@
-// The sound card: an AudioPort on miniaudio (plan 05 item 4).
+// The sound card: an AudioPort on miniaudio.
 //
 // ARDOP_Win's StartCodec/StopCodec and device lists, on whatever the
 // platform offers (WASAPI/DirectSound/WinMM, CoreAudio, PulseAudio/ALSA/
