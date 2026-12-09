@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "ardop/core/version.hpp"
@@ -290,4 +292,29 @@ TEST_CASE("radio setup: Save sets RCB, or with radio control off only RCB.RadioC
     tnc::applyRadioSetup(s, p, h);
     CHECK_FALSE(p.radioControl);
     CHECK(h.radio.pttPort == "/dev/ttyUSB0");  // unchanged
+}
+
+// Paths are narrow strings holding UTF-8 (Qt's toStdString in ardop-gui).
+// On Windows the C++ library reads such a string in the process's code
+// page, which is UTF-8 only with packaging/windows/utf8.manifest linked in
+// (cmake/ArdopWindowsUtf8.cmake): without it this file would be written as
+// "JÃ¼rgen-Î©.ini".  Needs Windows 10 1903 or later there.
+TEST_CASE("setup: an INI file at a path outside ASCII is the file of that name") {
+    const std::string name = "ardop-J\xC3\xBCrgen-\xCE\xA9.ini";  // Jürgen-Ω, in UTF-8
+    const std::filesystem::path dir = std::filesystem::temp_directory_path();
+    // The file's real name, given to the OS as Unicode whatever the code page.
+    const std::filesystem::path real = dir / std::u8string(name.begin(), name.end());
+    std::error_code ec;
+    std::filesystem::remove(real, ec);
+
+    const std::string narrow = (dir / "").string() + name;  // as the programs build it
+    tnc::IniFile ini;
+    ini.writeString("ARDOP_Win TNC", "Callsign", "W1AW");
+    REQUIRE(ini.save(narrow));
+    CHECK(std::filesystem::exists(real));
+
+    tnc::IniFile back;
+    REQUIRE(back.load(narrow));
+    CHECK(back.getString("ARDOP_Win TNC", "Callsign", "") == "W1AW");
+    std::filesystem::remove(real, ec);
 }

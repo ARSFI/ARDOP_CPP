@@ -37,6 +37,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(ArdopCompilerOptions)
 include(ArdopVersion)
+include(ArdopWindowsUtf8)
 
 # Layering: core <- protocol <- host, and protocol <- display (the GUI's
 # graphics, without Qt); audio (sound cards) and rig (serial PTT) are
