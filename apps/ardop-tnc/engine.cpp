@@ -132,6 +132,7 @@ void Engine::shutdown() {
     std::string fault;
     if (codecRunning_) stopCodec(fault);
     radio_.close();  // Main_FormClosing: objRadio.CloseRadio
+    debugLog_.close();
     running_ = false;
 }
 

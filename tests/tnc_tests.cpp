@@ -640,8 +640,10 @@ TEST_CASE("ardop-tnc: with DebugLog on, the debug log beside the session log, an
     for (const auto& e : std::filesystem::directory_iterator(dir)) files.push_back(e.path());
     REQUIRE(files.size() == 1);
     CHECK(files[0].filename().string().starts_with("ARDOP_WinTNC_Debug_"));
-    std::ifstream in(files[0], std::ios::binary);
-    const std::string raw{std::istreambuf_iterator<char>(in), {}};
+    const std::string raw = [&] {
+        std::ifstream in(files[0], std::ios::binary);  // closed before remove_all (Windows)
+        return std::string{std::istreambuf_iterator<char>(in), {}};
+    }();
     REQUIRE(raw.starts_with("\xEF\xBB\xBF\r\n[ARDOP_CPP " + std::string(ardop::kVersion) + "]\r\n"));
     const auto count = [&](std::string_view text) {
         long n = 0;

@@ -32,6 +32,9 @@ public:
     /// False if the file could not be written (the line is dropped, as
     /// upstream drops it on an exception).
     bool write(std::string_view text, std::chrono::system_clock::time_point now);
+    /// Closes the file (the next write opens it again), so it can be moved
+    /// or deleted: on Windows an open file cannot be.
+    void close() { file_.close(); }
 
 private:
     std::string dir_, product_;
