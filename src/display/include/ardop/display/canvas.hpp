@@ -81,4 +81,29 @@ private:
     std::vector<Colour> pixels_;
 };
 
+/// A width x height grid of sRGB pixels, all black to start: the waterfall,
+/// whose colours are a gradient rather than named.
+class RgbImage {
+public:
+    RgbImage() = default;
+    RgbImage(int width, int height)
+        : width_(width), height_(height), pixels_(static_cast<std::size_t>(width * height), Rgb{0, 0, 0}) {}
+
+    [[nodiscard]] int width() const noexcept { return width_; }
+    [[nodiscard]] int height() const noexcept { return height_; }
+    [[nodiscard]] Rgb at(int x, int y) const noexcept { return pixels_[index(x, y)]; }
+    void set(int x, int y, Rgb colour) noexcept { pixels_[index(x, y)] = colour; }
+    void fill(Rgb colour) noexcept {
+        for (auto& p : pixels_) p = colour;
+    }
+    bool operator==(const RgbImage&) const = default;
+
+private:
+    [[nodiscard]] std::size_t index(int x, int y) const noexcept {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
+    }
+    int width_ = 0, height_ = 0;
+    std::vector<Rgb> pixels_;
+};
+
 }  // namespace ardop::display

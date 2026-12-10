@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 #include "ardop/core/busy_detector.hpp"
 #include "ardop/display/graphs.hpp"
 #include "ardop/display/status.hpp"
@@ -17,13 +19,20 @@ using Lines = mon::Spectrum::TuningLines;
 // The 500 Hz, 100 Hz tuning range lines: CInt((250 + 100) / 11.719) = 30.
 constexpr int kLow = 73, kHigh = 133;
 
-mon::Spectrum flat(double power, Lines lines = Lines::clear) {
+mon::Spectrum flat(float power, Lines lines = Lines::clear) {
     mon::Spectrum s;
-    s.power.fill(power);
+    s.power.assign(mon::Spectrum::kBins, power);
     s.tuningLow = kLow;
     s.tuningHigh = kHigh;
     s.lines = lines;
     return s;
+}
+
+/// Colours equal to within one step (the levels are worked by hand without
+/// the code's 1e-3 offset before the logarithm).
+bool near(display::Rgb a, display::Rgb b) {
+    const auto close = [](int x, int y) { return x - y <= 1 && y - x <= 1; };
+    return close(a.r, b.r) && close(a.g, b.g) && close(a.b, b.b);
 }
 
 }  // namespace
@@ -49,119 +58,135 @@ TEST_CASE("display: tune lines used by these tests") {
     CHECK(lines.high == kHigh);
 }
 
-TEST_CASE("display: waterfall row colours (UpdateWaterfall)") {
-    // The bins sum to 50000, so the AGC term is 0.25 + 2.5 / Log10(50000 / 5000)
-    // = 2.75 and y1 = 2.75 * Log10(0.01 + p): Orange above p = 231, Khaki
-    // above 152, Cyan above 100, DeepSkyBlue above 65.8, RoyalBlue above
-    // 43.3, Navy above 28.5.
-    mon::Spectrum s = flat(0);
-    const double powers[] = {400, 200, 120, 80, 50, 35, 10};
-    double sum = 0;
-    for (std::size_t i = 0; i < std::size(powers); ++i) sum += s.power[i] = powers[i];
-    s.power[200] = 50000 - sum;
-    const auto row = display::waterfallRow(s);
-    CHECK(row[0] == Colour::orange);
-    CHECK(row[1] == Colour::khaki);
-    CHECK(row[2] == Colour::cyan);
-    CHECK(row[3] == Colour::deepSkyBlue);
-    CHECK(row[4] == Colour::royalBlue);
-    CHECK(row[5] == Colour::navy);
-    CHECK(row[6] == Colour::black);
-    CHECK(row[7] == Colour::black);  // power 0
-    CHECK(row[200] == Colour::orange);
-    CHECK(row[103] == Colour::tomato);  // 1500 Hz
-    for (const int c : {kLow - 1, kLow, kHigh, kHigh + 1}) CHECK(row[static_cast<std::size_t>(c)] == Colour::chartreuse);
-    CHECK(row[kLow + 1] == Colour::black);
+TEST_CASE("display: tuning lines in panel columns") {
+    // The busy detector's bin b is display columns 2b - 1 .. 2b + 1, so
+    // upstream's two-column lines (72-73 and 133-134) centre on 145 and 267.
+    const auto lines = display::graphLines(flat(0, Lines::busy));
+    CHECK(lines.low == 145);
+    CHECK(lines.high == 267);
+    CHECK(lines.colour == Colour::fuchsia);
+    CHECK(display::graphLines(flat(0, Lines::detectionOff)).colour == Colour::goldenrod);
+    CHECK(display::graphLines(flat(0)).colour == Colour::chartreuse);
+    // The panel is centred on 1500 Hz, the same span as upstream's.
+    CHECK(display::kGraphColumns == 2 * display::kCentreColumn + 1);
+    CHECK(display::columnOffsetHz(0) == -1207);
+    CHECK(display::columnOffsetHz(display::kGraphColumns - 1) == 1207);
+}
 
-    CHECK(display::waterfallRow(flat(0, Lines::busy))[kLow] == Colour::fuchsia);
-    CHECK(display::waterfallRow(flat(0, Lines::detectionOff))[kHigh + 1] == Colour::goldenrod);
+TEST_CASE("display: the waterfall's colours are a gradient of upstream's seven") {
+    using display::Rgb;
+    CHECK(display::waterfallColour(0) == display::rgb(Colour::black));
+    CHECK(display::waterfallColour(1.0 / 6) == display::rgb(Colour::navy));
+    CHECK(display::waterfallColour(0.5) == display::rgb(Colour::deepSkyBlue));
+    CHECK(display::waterfallColour(4.0 / 6) == display::rgb(Colour::cyan));
+    CHECK(display::waterfallColour(1) == display::rgb(Colour::orange));
+    CHECK(display::waterfallColour(1.0 / 12) == Rgb{0, 0, 64});  // between Black and Navy
+    CHECK(display::waterfallColour(11.0 / 12) == Rgb{248, 198, 70});  // Khaki to Orange
+    CHECK(display::waterfallColour(-1) == display::rgb(Colour::black));  // clamped
+    CHECK(display::waterfallColour(7) == display::rgb(Colour::orange));
+}
+
+TEST_CASE("display: the waterfall levels each line against the noise floor") {
+    // The level: noise's median (8.2 dB above the floor) at 0.05, 45 dB of range.
+    CHECK(display::Waterfall::level(8.2, 0) == doctest::Approx(0.05));
+    CHECK(display::Waterfall::level(53.2, 0) == doctest::Approx(1.05));
+    CHECK(display::Waterfall::level(28.2, 20) == doctest::Approx(0.05));
+
+    display::Waterfall w;
+    auto line = flat(1);  // 0 dB: the floor, black
+    line.power[300] = 1e4f;  // 40 dB up: (40 - 8.2) / 45 + 0.05 = 0.757, Cyan to Khaki
+    w.add(line);
+    auto image = w.image();
+    CHECK(image.width() == display::kGraphColumns);
+    CHECK(image.height() == display::kWaterfallRows);
+    CHECK(image.at(10, 0) == display::rgb(Colour::black));
+    CHECK(near(image.at(300, 0), display::waterfallColour(display::Waterfall::level(40, 0))));
+    CHECK(image.at(300, 0).r > 0);
+
+    // A louder floor (20 dB, the radio's AGC recovering) is followed in
+    // about half a second, a quieter one faster.
+    w.add(flat(100));
+    CHECK(w.image().at(10, 0) != display::rgb(Colour::black));  // briefly bright
+    for (int k = 0; k < 20; ++k) w.add(flat(100));
+    CHECK(w.image().at(10, 0) == display::rgb(Colour::black));  // the floor caught up
+    for (int k = 0; k < 100; ++k) w.add(flat(100));
+    for (int k = 0; k < 12; ++k) w.add(flat(1));
+    CHECK(w.image().at(10, 0) == display::rgb(Colour::black));
+    line = flat(1);
+    line.power[10] = 1e4f;
+    w.add(line);
+    CHECK(near(w.image().at(10, 0), display::waterfallColour(display::Waterfall::level(40, 20.0 / 8192))));
+
+    // Silence is black.
+    display::Waterfall quiet;
+    quiet.add(flat(0));
+    CHECK(quiet.image().at(206, 0) == display::rgb(Colour::black));
 }
 
 TEST_CASE("display: the waterfall scrolls newest first and wraps") {
     display::Waterfall w;
-    CHECK(w.image().at(kLow, 0) == Colour::none);
+    CHECK_FALSE(w.lines()[0]);
     w.add(flat(0, Lines::clear));
     w.add(flat(0, Lines::busy));
     w.add(flat(0, Lines::detectionOff));
-    auto image = w.image();
-    CHECK(image.at(kLow, 0) == Colour::goldenrod);  // the latest at the top
-    CHECK(image.at(kLow, 1) == Colour::fuchsia);
-    CHECK(image.at(kLow, 2) == Colour::chartreuse);
-    CHECK(image.at(kLow, 3) == Colour::none);
-    CHECK(image.at(220, 0) == Colour::none);  // past bin 231: never drawn
+    auto lines = w.lines();
+    REQUIRE(lines.size() == display::kWaterfallRows);
+    CHECK(lines[0]->colour == Colour::goldenrod);  // the latest at the top
+    CHECK(lines[1]->colour == Colour::fuchsia);
+    CHECK(lines[2]->colour == Colour::chartreuse);
+    CHECK_FALSE(lines[3]);
 
-    // 63 lines in all: the first has scrolled off, the second is at the bottom.
+    // One line more than the panel holds: the first has scrolled off, the
+    // second is at the bottom.
     display::Waterfall full;
-    for (int k = 0; k < 63; ++k) full.add(flat(0, k == 1 ? Lines::busy : Lines::clear));
-    image = full.image();
-    CHECK(image.at(kLow, display::kGraphHeight - 1) == Colour::fuchsia);
-    CHECK(image.at(kLow, 0) == Colour::chartreuse);
-    CHECK(image.at(kLow, display::kGraphHeight - 2) == Colour::chartreuse);
+    for (int k = 0; k < display::kWaterfallRows + 1; ++k) {
+        auto line = flat(1, k == 1 ? Lines::busy : Lines::clear);
+        if (k == 1) line.power[50] = 1e6f;
+        full.add(line);
+    }
+    lines = full.lines();
+    CHECK(lines.back()->colour == Colour::fuchsia);
+    CHECK(lines[0]->colour == Colour::chartreuse);
+    CHECK(lines[lines.size() - 2]->colour == Colour::chartreuse);
+    CHECK(full.image().at(50, display::kWaterfallRows - 1) != display::rgb(Colour::black));
+    CHECK(full.image().at(50, display::kWaterfallRows - 2) == display::rgb(Colour::black));
 
-    full.clear();  // ClearSpectrum: a new bitmap
-    CHECK(full.image().at(kLow, 0) == Colour::none);
+    full.clear();  // ClearSpectrum: a black panel, no lines
+    CHECK_FALSE(full.lines()[0]);
+    CHECK(full.image() == display::RgbImage(display::kGraphColumns, display::kWaterfallRows));
 }
 
-TEST_CASE("display: nothing is drawn beyond the shown columns (pnlWaterfall shows 0-205)") {
-    display::Waterfall w;
-    display::SpectrumGraph s;
-    for (int k = 0; k < display::kGraphHeight + 1; ++k) {
-        w.add(flat(k * 10, k % 2 ? Lines::busy : Lines::clear));
-        s.add(flat(k * 10, Lines::clear));
-    }
-    for (const auto& image : {w.image(), s.image()}) {
-        for (int y = 0; y < display::kGraphHeight; ++y) {
-            for (int x = display::kGraphVisibleWidth; x < display::kGraphWidth; ++x) {
-                const auto c = image.at(x, y);  // never drawn, or the spectrum panel's black
-                CHECK_MESSAGE((c == Colour::none || c == Colour::black), "column " << x << " row " << y);
-            }
-        }
-    }
-    CHECK(w.image().at(display::kGraphVisibleWidth - 1, 0) != Colour::none);  // the last bin is shown
-}
-
-TEST_CASE("display: spectrum smoothing, scaling and points (UpdateSpectrum)") {
-    display::SpectrumGraph g;
-    // 1: every bin 1, smoothed to 0.2.  Max = Min, so the scale is
-    // 10000 * 0.2 = 2000 and every point is at y = CInt(-0.25 * 61 * -4) = 61.
+TEST_CASE("display: spectrum smoothing and scaling (UpdateSpectrum)") {
+    display::SpectrumTrace g;
+    CHECK(g.trace().empty());
+    // 1: every bin 1, smoothed to 0.1.  Max = Min, so the scale is
+    // 10000 * 0.1 = 1000, 4 decades above: every point at the bottom.
     g.add(flat(1));
-    const auto& p = g.image();
-    CHECK(p.at(103, 10) == Colour::tomato);
-    CHECK(p.at(kLow, 10) == Colour::chartreuse);
-    CHECK(p.at(kLow - 1, 10) == Colour::chartreuse);
-    CHECK(p.at(kHigh + 1, 10) == Colour::chartreuse);
-    CHECK(p.at(5, 61) == Colour::yellow);
-    CHECK(p.at(0, 61) == Colour::yellow);  // column 0 was blacked as an old line, then plotted
-    CHECK(p.at(5, 0) == Colour::black);    // the erased prior point
-    CHECK(p.at(5, 30) == Colour::black);
-    CHECK(p.at(kLow, 61) == Colour::chartreuse);  // no point on a line
+    REQUIRE(g.trace().size() == display::kGraphColumns);
+    CHECK(g.trace()[5] == doctest::Approx(1));
+    REQUIRE(g.lines());
+    CHECK(g.lines()->low == 145);
 
     // 2: bin 10 jumps to 10^6.  Fast attack: the scale becomes the maximum,
-    // 0.2e6 + 0.16, so bin 10 plots at the top with gold below it.
+    // 0.1e6 + 0.09, so bin 10 is at the top; the rest, 0.19, are more than
+    // 4 decades down and stay at the bottom.
     auto s = flat(1);
-    s.power[10] = 1e6;
+    s.power[10] = 1e6f;
     g.add(s);
-    CHECK(g.image().at(10, 0) == Colour::yellow);
-    CHECK(g.image().at(10, 1) == Colour::gold);
-    CHECK(g.image().at(10, 61) == Colour::black);  // its last point erased
-    CHECK(g.image().at(11, 61) == Colour::yellow);  // others stay on the floor
+    CHECK(g.trace()[10] == doctest::Approx(0));
+    CHECK(g.trace()[11] == doctest::Approx(1));
 
-    // 3: back to 1.  Slow release: the scale is 0.9 * 200000.16, above the new
-    // maximum 160000.328, so bin 10 plots at CInt(-15.25 * Log10(0.8889)) = 1.
-    g.add(flat(1));
-    CHECK(g.image().at(10, 0) == Colour::black);
-    CHECK(g.image().at(10, 1) == Colour::yellow);
-    CHECK(g.image().at(10, 2) == Colour::gold);
-
-    // The lines are redrawn when the busy colour changes.
+    // 3: back to 1.  Slow release: the scale is 0.95 * 100000.09, above the
+    // new maximum 90000.18, so bin 10 is just below the top.
     g.add(flat(1, Lines::busy));
-    CHECK(g.image().at(kLow, 20) == Colour::fuchsia);
-    CHECK(g.image().at(103, 20) == Colour::tomato);
+    CHECK(g.trace()[10] == doctest::Approx(-0.25 * std::log10(90000.181 / 95000.0855)));
+    CHECK(g.lines()->colour == Colour::fuchsia);
 
-    g.clear();
-    CHECK(g.image().at(103, 20) == Colour::black);
-    g.add(flat(1, Lines::busy));  // the saved lines were reset: drawn again
-    CHECK(g.image().at(kLow, 20) == Colour::fuchsia);
+    g.clear();  // nothing drawn until the next line
+    CHECK(g.trace().empty());
+    CHECK_FALSE(g.lines());
+    g.add(flat(1));  // the smoothing carried over: bin 10 is still high
+    CHECK(g.trace()[10] < 0.1);
 }
 
 TEST_CASE("display: 4FSK constellation") {
@@ -232,14 +257,16 @@ TEST_CASE("display: PSK and 16QAM constellation") {
 
 TEST_CASE("display: a click on the waterfall tunes (pnlWaterfall_MouseClick)") {
     using protocol::ProtocolState;
-    CHECK(display::tuneOffsetForClick(104, ProtocolState::disc) == 12);  // CInt(11.71875)
-    CHECK(display::tuneOffsetForClick(100, ProtocolState::offline) == -35);
-    CHECK(display::tuneOffsetForClick(119, ProtocolState::disc) == 188);  // 187.5 to even
-    CHECK(display::tuneOffsetForClick(151, ProtocolState::disc) == 562);  // 562.5 to even
-    CHECK_FALSE(display::tuneOffsetForClick(103, ProtocolState::disc));  // no offset
-    CHECK(display::columnOffsetHz(151) == 562);
-    CHECK(display::columnOffsetHz(0) == -1207);  // -103 * 11.71875 = -1207.03
-    CHECK_FALSE(display::tuneOffsetForClick(120, ProtocolState::irs));  // only in DISC/OFFLINE
+    // One column per 12000 / 2048 Hz, rounded to even.
+    CHECK(display::tuneOffsetForClick(207, ProtocolState::disc) == 6);  // CInt(5.859375)
+    CHECK(display::tuneOffsetForClick(208, ProtocolState::disc) == 12);
+    CHECK(display::tuneOffsetForClick(200, ProtocolState::offline) == -35);
+    CHECK(display::tuneOffsetForClick(238, ProtocolState::disc) == 188);  // 187.5 to even
+    CHECK(display::tuneOffsetForClick(302, ProtocolState::disc) == 562);  // 562.5 to even
+    CHECK_FALSE(display::tuneOffsetForClick(206, ProtocolState::disc));  // no offset
+    CHECK(display::columnOffsetHz(302) == 562);
+    CHECK(display::columnOffsetHz(0) == -1207);  // -206 * 5.859375 = -1207.03
+    CHECK_FALSE(display::tuneOffsetForClick(240, ProtocolState::irs));  // only in DISC/OFFLINE
 }
 
 TEST_CASE("display: status labels from the monitor feed (tmrPoll)") {
@@ -250,10 +277,10 @@ TEST_CASE("display: status labels from the monitor feed (tmrPoll)") {
     CHECK(d.state() == display::Label{"IRStoISS", Colour::lightGreen});
     d.apply(mon::State{protocol::ProtocolState::fecSend});
     CHECK(d.state().background == Colour::orange);
-    CHECK_FALSE(d.tuneForClick(120));
+    CHECK_FALSE(d.tuneForClick(240));
     d.apply(mon::State{protocol::ProtocolState::disc});
     CHECK(d.state().background == Colour::white);
-    CHECK(d.tuneForClick(104) == 12);
+    CHECK(d.tuneForClick(208) == 12);
 
     d.apply(mon::Leader{-12.34, 7});
     CHECK(d.offset() == "Offset:  -12.3 Hz @ 7dB");
@@ -317,12 +344,15 @@ TEST_CASE("display: status labels from the monitor feed (tmrPoll)") {
 
     // Spectrum lines go to the panel the display mode selects.
     d.apply(flat(0, Lines::busy));
-    CHECK(d.graph().at(kLow, 0) == Colour::fuchsia);
+    CHECK(d.waterfall().lines()[0]->colour == Colour::fuchsia);
     d.setGraphMode(display::GraphMode::spectrum);
-    CHECK(d.graph().at(kLow, 0) == Colour::black);
+    CHECK_FALSE(d.waterfall().lines()[0]);  // cleared
+    CHECK_FALSE(d.spectrum().lines());
     d.apply(flat(1, Lines::clear));
-    CHECK(d.graph().at(kLow, 0) == Colour::chartreuse);
+    CHECK(d.spectrum().lines()->colour == Colour::chartreuse);
+    CHECK_FALSE(d.waterfall().lines()[0]);
     d.setGraphMode(display::GraphMode::off);
     d.apply(flat(1, Lines::busy));
-    CHECK(d.graph().at(kLow, 0) == Colour::black);
+    CHECK_FALSE(d.spectrum().lines());
+    CHECK_FALSE(d.waterfall().lines()[0]);
 }

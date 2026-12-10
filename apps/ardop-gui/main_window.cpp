@@ -17,6 +17,7 @@
 #include <QStatusBar>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <chrono>
 #include <string>
 
@@ -106,6 +107,8 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
     state_ = framedLabel(central, tr("Protocol state"), 110);
     host_ = framedLabel(central, tr("Host interface"), 110);
     host_->setText(hostText);
+    // Its text never changes: room for all of it, as the window shrinks.
+    host_->setMinimumWidth(std::max(110, host_->fontMetrics().horizontalAdvance(hostText) + 2 * host_->frameWidth() + 8));
     offset_ = framedLabel(central, tr("Frequency offset and signal to noise"), 200);
     offset_->setText(tr("Offset:"));
     received_ = framedLabel(central, tr("Received frame"), 300);
@@ -130,14 +133,15 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
     grid->addWidget(level_, 3, 1, 1, 2);
     grid->addWidget(quality_, 3, 3, 1, 2);
 
-    // The waterfall (one canvas pixel per FFT bin, 11.7 Hz) and its scale,
-    // beside the constellation: only the drawn columns, as in ARDOP_Win.
-    graph_ = new CanvasWidget(display::kGraphVisibleWidth, display::kGraphHeight, 2, central);
+    // The waterfall (one column per display FFT bin, 5.9 Hz, scaled to the
+    // panel) and its scale, beside the constellation.  Both shrink with the
+    // window; the waterfall also takes any extra width.
+    graph_ = new GraphWidget(central);
     graph_->setAccessibleName(tr("Waterfall"));
     graph_->setToolTip(tr("Click a signal to tune it to 1500 Hz (sends TUNE to the host). From the keyboard: "
                           "Left and Right choose a frequency (Shift: ten steps), Home returns to the centre, "
                           "Enter tunes."));
-    graph_->onColumnClicked([this](int column) { waterfallClicked(column); }, display::kCentreColumn);
+    graph_->onColumnClicked([this](int column) { waterfallClicked(column); });
     graph_->onMarkerMoved([this](int) { nameGraph(); });
     constellation_ = new CanvasWidget(display::kConstellationSize, display::kConstellationSize, 2, central);
     constellation_->setAccessibleName(tr("Constellation"));
@@ -152,9 +156,8 @@ MainWindow::MainWindow(tnc::EngineThread& engine, tnc::EventQueue& queue, QStrin
     graphColumn->addWidget(graph_);
     graphColumn->addLayout(scale);
     auto* graphs = new QHBoxLayout;
-    graphs->addLayout(graphColumn);
-    graphs->addWidget(constellation_, 0, Qt::AlignTop);
-    graphs->addStretch();
+    graphs->addLayout(graphColumn, 1);
+    graphs->addWidget(constellation_);
 
     log_ = new QPlainTextEdit(central);
     log_->setReadOnly(true);
@@ -235,6 +238,11 @@ void MainWindow::buildMenus() {
 }
 
 void MainWindow::restorePosition() {
+    // The size (the port's; ARDOP_Win's window has one size) and then the
+    // position, kept only where it is on a screen.
+    const int savedWidth = config_.ini.getInteger(tnc::kIniSection, "Width", 0);
+    const int savedHeight = config_.ini.getInteger(tnc::kIniSection, "Height", 0);
+    if (savedWidth > 0 && savedHeight > 0) resize(savedWidth, savedHeight);  // no smaller than the layout allows
     const int top = config_.ini.getInteger(tnc::kIniSection, "Top", 100);
     const int left = config_.ini.getInteger(tnc::kIniSection, "Left", 100);
     const QRect wanted(left, top, width(), height());
@@ -256,8 +264,19 @@ void MainWindow::setGraphMode(display::GraphMode mode, bool save) {
     spectrumAction_->setChecked(mode == display::GraphMode::spectrum);
     disableAction_->setChecked(mode == display::GraphMode::off);
     nameGraph();
-    graph_->setOverlayText(mode == display::GraphMode::off ? tr("Graphics Disabled") : QString());
-    graph_->setCanvas(display_.graph());
+    paintGraph();
+}
+
+void MainWindow::paintGraph() {
+    switch (display_.graphMode()) {
+        case display::GraphMode::waterfall:
+            graph_->showWaterfall(display_.waterfall().image(), display_.waterfall().lines());
+            break;
+        case display::GraphMode::spectrum:
+            graph_->showSpectrum(display_.spectrum().trace(), display_.spectrum().lines());
+            break;
+        case display::GraphMode::off: graph_->showText(tr("Graphics Disabled")); break;
+    }
 }
 
 void MainWindow::nameGraph() {
@@ -322,7 +341,7 @@ void MainWindow::refresh() {
         level_->setAccessibleDescription(band);
         level_->setToolTip(band);
     }
-    graph_->setCanvas(display_.graph());
+    paintGraph();
     constellation_->setCanvas(display_.constellation());
     const QString activity = QString::fromStdString(display_.activity());
     activity_->setText(activity);
@@ -475,6 +494,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     if (!isMinimized() && !isMaximized() && !isFullScreen()) {
         config_.ini.writeInteger(tnc::kIniSection, "Top", y());
         config_.ini.writeInteger(tnc::kIniSection, "Left", x());
+        config_.ini.writeInteger(tnc::kIniSection, "Width", width());
+        config_.ini.writeInteger(tnc::kIniSection, "Height", height());
     }
     config_.save(this);
     event->accept();

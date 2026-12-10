@@ -1,10 +1,12 @@
 // Main.vb's graphics (ARDOP_Win 1.0.2.9): UpdateWaterfall, UpdateSpectrum,
 // Update4FSKConstellation and UpdatePhaseConstellation's plots, and
-// pnlWaterfall_MouseClick's TUNE offset.
+// pnlWaterfall_MouseClick's TUNE offset.  The waterfall and spectrum are
+// drawn finer than upstream's (see graphs.hpp and PORTING.md).
 
 #include "ardop/display/graphs.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -24,115 +26,116 @@ Colour tuningLineColour(mon::Spectrum::TuningLines lines) noexcept {
     return Colour::chartreuse;
 }
 
+GraphLines graphLines(const mon::Spectrum& line) noexcept {
+    // The busy detector's bin b is display columns 2b - 1 .. 2b + 1.
+    return {2.0 * line.tuningLow - 1, 2.0 * line.tuningHigh + 1, tuningLineColour(line.lines)};
+}
+
 // ---- UpdateWaterfall --------------------------------------------------------
 
-std::array<Colour, core::BusySpectrum::kBins> waterfallRow(const mon::Spectrum& line) {
-    double sum = 0;  // dblMagAvg: the sum, despite the name
-    for (const double p : line.power) sum += p;
-    const double average = std::log10(sum / 5000);
-    const Colour lines = tuningLineColour(line.lines);
-    std::array<Colour, core::BusySpectrum::kBins> row{};
-    for (int i = 0; i < core::BusySpectrum::kBins; ++i) {
-        // Some AGC over the waterfall for the average input level.
-        const double y1 = (0.25 + 2.5 / average) * std::log10(0.01 + line.power[static_cast<std::size_t>(i)]);
-        Colour c = Colour::black;  // weakest
-        if (y1 > 6.5)
-            c = Colour::orange;  // strongest
-        else if (y1 > 6)
-            c = Colour::khaki;
-        else if (y1 > 5.5)
-            c = Colour::cyan;
-        else if (y1 > 5)
-            c = Colour::deepSkyBlue;
-        else if (y1 > 4.5)
-            c = Colour::royalBlue;
-        else if (y1 > 4)
-            c = Colour::navy;
-        if (i == kCentreColumn)
-            c = Colour::tomato;  // 1500 Hz
-        else if (i == line.tuningLow || i == line.tuningLow - 1 || i == line.tuningHigh || i == line.tuningHigh + 1)
-            c = lines;
-        row[static_cast<std::size_t>(i)] = c;
-    }
-    return row;
+Rgb waterfallColour(double level) noexcept {
+    static constexpr std::array stops{Colour::black,       Colour::navy, Colour::royalBlue, Colour::deepSkyBlue,
+                                      Colour::cyan,        Colour::khaki, Colour::orange};
+    constexpr int last = static_cast<int>(stops.size()) - 1;
+    const double t = std::clamp(level, 0.0, 1.0) * last;
+    const int i = std::min(static_cast<int>(t), last - 1);
+    const double f = t - i;
+    const Rgb a = rgb(stops[static_cast<std::size_t>(i)]), b = rgb(stops[static_cast<std::size_t>(i + 1)]);
+    const auto mix = [f](std::uint8_t x, std::uint8_t y) {
+        return static_cast<std::uint8_t>(std::lround(x + (y - x) * f));
+    };
+    return {mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b)};
+}
+
+double Waterfall::level(double powerDb, double floorDb) noexcept {
+    // A bin of noise has an exponential power distribution: its median is
+    // 8.2 dB above the 10th percentile.  Put that median low in the Navy
+    // (0.05), and 45 dB of range above it: a weak ARDOP signal (-5 dB in
+    // 3 kHz, ~7 dB above the noise in a bin) shows blue, a strong one Khaki
+    // to Orange.
+    constexpr double rangeDb = 45;
+    constexpr double medianAboveFloorDb = 8.2;
+    constexpr double medianLevel = 0.05;
+    return (powerDb - floorDb - medianAboveFloorDb) / rangeDb + medianLevel;
 }
 
 void Waterfall::add(const mon::Spectrum& line) {
-    const auto row = waterfallRow(line);
-    for (int i = 0; i < core::BusySpectrum::kBins; ++i) rows_.set(i, row_, row[static_cast<std::size_t>(i)]);
-    latest_ = row_;
-    if (--row_ < 0) row_ = kGraphHeight - 1;  // a circular buffer
+    const int n = std::min(kGraphColumns, static_cast<int>(line.power.size()));
+    if (n == 0) return;
+    std::vector<double> db(static_cast<std::size_t>(n));
+    for (std::size_t i = 0; i < db.size(); ++i)
+        db[i] = 10 * std::log10(static_cast<double>(line.power[i]) + 1e-3);  // silence: -30 dB
+
+    // The noise floor: the line's 10th percentile, which even a 2000 Hz
+    // signal (83 % of the panel) leaves in the noise.  It follows a drop
+    // fast (half per line) and a rise a little slower (a tenth per line,
+    // ~0.4 s: a radio's AGC recovering after a strong signal), so a short
+    // burst across the whole panel still shows.
+    std::vector<double> sorted = db;
+    const auto tenth = sorted.begin() + n / 10;
+    std::nth_element(sorted.begin(), tenth, sorted.end());
+    const double p10 = *tenth;
+    if (!floorDb_)
+        floorDb_ = p10;
+    else if (p10 < *floorDb_)
+        *floorDb_ += 0.5 * (p10 - *floorDb_);
+    else
+        *floorDb_ += 0.1 * (p10 - *floorDb_);
+
+    latest_ = (latest_ + kWaterfallRows - 1) % kWaterfallRows;  // a circular buffer, moving back
+    for (int x = 0; x < kGraphColumns; ++x)
+        rows_.set(x, latest_, x < n ? waterfallColour(level(db[static_cast<std::size_t>(x)], *floorDb_)) : Rgb{0, 0, 0});
+    lines_[static_cast<std::size_t>(latest_)] = graphLines(line);
 }
 
-void Waterfall::clear() { rows_ = Canvas(kGraphWidth, kGraphHeight); }
+void Waterfall::clear() {
+    rows_ = RgbImage(kGraphColumns, kWaterfallRows);
+    lines_.assign(kWaterfallRows, std::nullopt);
+}
 
-Canvas Waterfall::image() const {
+RgbImage Waterfall::image() const {
     // Rows latest_ .. end on top, then 0 .. latest_ - 1.
-    Canvas out(kGraphWidth, kGraphHeight);
-    for (int y = 0; y < kGraphHeight; ++y) {
-        const int source = (latest_ + y) % kGraphHeight;
-        for (int x = 0; x < kGraphWidth; ++x) out.set(x, y, rows_.at(x, source));
+    RgbImage out(kGraphColumns, kWaterfallRows);
+    for (int y = 0; y < kWaterfallRows; ++y) {
+        const int source = (latest_ + y) % kWaterfallRows;
+        for (int x = 0; x < kGraphColumns; ++x) out.set(x, y, rows_.at(x, source));
     }
+    return out;
+}
+
+std::vector<std::optional<GraphLines>> Waterfall::lines() const {
+    std::vector<std::optional<GraphLines>> out;
+    out.reserve(lines_.size());
+    for (int y = 0; y < kWaterfallRows; ++y) out.push_back(lines_[static_cast<std::size_t>((latest_ + y) % kWaterfallRows)]);
     return out;
 }
 
 // ---- UpdateSpectrum ---------------------------------------------------------
 
-void SpectrumGraph::clear() {
-    panel_ = Canvas(kGraphWidth, kGraphHeight);
-    panel_.fill(Colour::black);  // graFrequency.Clear(Color.Black)
-    savedLow_ = savedHigh_ = 0;
-    lastLines_ = Colour::none;
+void SpectrumTrace::clear() {
+    trace_.clear();
+    lines_.reset();
 }
 
-void SpectrumGraph::add(const mon::Spectrum& line) {
-    constexpr int h = kGraphHeight;
+void SpectrumTrace::add(const mon::Spectrum& line) {
+    const std::size_t n = std::min(mag_.size(), line.power.size());
+    if (n == 0) return;
     double magMax = 0.0000000001, magMin = 10000000000.0;
-    for (std::size_t i = 0; i < mag_.size(); ++i) {
-        mag_[i] = 0.2 * line.power[i] + 0.8 * mag_[i];
+    for (std::size_t i = 0; i < n; ++i) {
+        mag_[i] = 0.1 * static_cast<double>(line.power[i]) + 0.9 * mag_[i];
         magMax = std::max(magMax, mag_[i]);
         magMin = std::min(magMin, mag_[i]);
     }
     // Auto scaling with fast attack and slow release.
     if (magMin / magMax < 0.0001)  // more than 10000:1
-        maxScale_ = std::max(magMax, maxScale_ * 0.9);
+        maxScale_ = std::max(magMax, maxScale_ * 0.95);
     else
         maxScale_ = std::max(10000 * magMin, magMax);
 
-    // Each update is drawn on a new (unset) bitmap over the panel.
-    Canvas overlay(kGraphWidth, kGraphHeight);
-    const int low = line.tuningLow, high = line.tuningHigh;
-    const Colour lines = tuningLineColour(line.lines);
-    if (low != savedLow_ || lines != lastLines_) {
-        // Upstream tests this inside the column loop; it can only fire on the
-        // first column, before any point is drawn, and redrawing is idempotent.
-        for (int j = 0; j < h; ++j) {
-            overlay.set(kCentreColumn, j, Colour::tomato);
-            overlay.set(savedLow_, j, Colour::black);
-            overlay.set(savedHigh_, j, Colour::black);
-            overlay.set(std::max(0, savedLow_ - 1), j, Colour::black);
-            overlay.set(savedHigh_ + 1, j, Colour::black);
-            overlay.set(low, j, lines);
-            overlay.set(high, j, lines);
-            overlay.set(low - 1, j, lines);
-            overlay.set(high + 1, j, lines);
-        }
-        savedHigh_ = high;
-        savedLow_ = low;
-    }
-    for (int i = 0; i < core::BusySpectrum::kBins; ++i) {
-        const double m = mag_[static_cast<std::size_t>(i)];
-        const int y1 = vb::cint(-0.25 * (h - 1) * std::log10(std::max(m, maxScale_ / 10000) / maxScale_));  // 0 .. h - 1
-        if (i == kCentreColumn || i == high || i == low || i == high + 1 || i == low - 1) continue;
-        auto& prior = priorY_[static_cast<std::size_t>(i)];
-        overlay.set(i, prior, Colour::black);  // erase the last point
-        if (prior < h - 2) overlay.set(i, prior + 1, Colour::black);
-        prior = y1;
-        overlay.set(i, y1, Colour::yellow);
-        if (y1 < h - 2) overlay.set(i, y1 + 1, Colour::gold);
-    }
-    panel_.drawOver(overlay);
-    lastLines_ = lines;
+    trace_.resize(n);
+    for (std::size_t i = 0; i < n; ++i)
+        trace_[i] = -0.25 * std::log10(std::max(mag_[i], maxScale_ / 10000) / maxScale_);  // 0 .. 1
+    lines_ = graphLines(line);
 }
 
 // ---- Update4FSKConstellation / UpdatePhaseConstellation ---------------------
@@ -226,7 +229,7 @@ std::optional<Canvas> constellationImage(const core::Constellation& constellatio
 
 // ---- pnlWaterfall_MouseClick -------------------------------------------------
 
-int columnOffsetHz(int x) noexcept { return vb::cint((x - kCentreColumn) * 11.71875); }
+int columnOffsetHz(int x) noexcept { return vb::cint((x - kCentreColumn) * mon::Spectrum::kBinHz); }
 
 std::optional<int> tuneOffsetForClick(int x, protocol::ProtocolState state) noexcept {
     if (state != protocol::ProtocolState::disc && state != protocol::ProtocolState::offline) return std::nullopt;

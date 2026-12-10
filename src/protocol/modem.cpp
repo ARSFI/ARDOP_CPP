@@ -160,17 +160,17 @@ void Modem::capture(std::span<const std::int16_t> block) {
 }
 
 void Modem::postSpectrum(std::span<const std::int16_t> block) {
-    const auto bins = monitorSpectrum_.feed(block);
-    if (!bins) return;
-    const auto lines = core::busyTuneLines(extractArqBandwidth(settings_.arqBandwidth), settings_.tuningRange);
-    // UpdateWaterfall's tuning-line colour (after this block's busy decision).
-    using L = monitor::Spectrum::TuningLines;
-    L colour = L::busy;
-    if (settings_.busyDet == 0)
-        colour = L::detectionOff;
-    else if (state_ == ProtocolState::disc && !lastBusyStatus_)
-        colour = L::clear;
-    post(monitor::Spectrum{*bins, lines.low, lines.high, colour});
+    monitorSpectrum_.feed(block, [this](std::vector<float> power) {
+        const auto lines = core::busyTuneLines(extractArqBandwidth(settings_.arqBandwidth), settings_.tuningRange);
+        // UpdateWaterfall's tuning-line colour (after this block's busy decision).
+        using L = monitor::Spectrum::TuningLines;
+        L colour = L::busy;
+        if (settings_.busyDet == 0)
+            colour = L::detectionOff;
+        else if (state_ == ProtocolState::disc && !lastBusyStatus_)
+            colour = L::clear;
+        post(monitor::Spectrum{std::move(power), lines.low, lines.high, colour});
+    });
 }
 
 void Modem::updateBusyDetector(std::span<const std::int16_t> block) {

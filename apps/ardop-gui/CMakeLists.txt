@@ -12,6 +12,8 @@ add_executable(ardop-gui
     main_window.hpp
     canvas_widget.cpp
     canvas_widget.hpp
+    graph_widget.cpp
+    graph_widget.hpp
     form_widgets.hpp
     radio_dialog.cpp
     radio_dialog.hpp

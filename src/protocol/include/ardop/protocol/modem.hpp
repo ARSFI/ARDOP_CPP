@@ -376,7 +376,7 @@ private:
     DebugEnabled debugEnabled_;
     DebugSink debugSink_;
     monitor::LevelMeter levelMeter_;
-    core::BusySpectrum monitorSpectrum_;  // the waterfall's FFT, apart from the busy detector's
+    monitor::SpectrumAnalyser monitorSpectrum_;  // the waterfall's FFT, apart from the busy detector's
     core::Modulator modulator_;
     core::FrameReceiver receiver_;
     core::BusyDetector busy_;
