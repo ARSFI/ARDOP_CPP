@@ -22,6 +22,7 @@
 #include "ardop/host/tcp_server.hpp"
 #include "ardop/protocol/modem.hpp"
 #include "ardop/rig/radio_ptt.hpp"
+#include "debug_log.hpp"
 
 namespace ardop::tnc {
 
@@ -54,6 +55,10 @@ struct EngineOptions {
     /// on) to ARDOP_WinTNC_ARQSession_<yyyyMMdd>.log in this directory, as
     /// upstream does in its Logs folder (empty: off).
     std::string sessionLogDir;
+    /// Write upstream's debug log (MCB.DebugLog, and the lines it gates on
+    /// MCB.CommandTrace) to ARDOP_WinTNC_Debug_<yyyyMMdd>.log in this
+    /// directory (empty: off).  The apps use sessionLogDir.
+    std::string debugLogDir;
 };
 
 /// Puts the C library's number formatting and parsing back in the "C"
@@ -166,6 +171,12 @@ private:
     audio::AudioPort& audio_;
     Clock clock_;
     LogSink log_;
+    DebugLog debugLog_;
+    /// Logs.WriteDebug for the engine's own lines (Main.vb's), gated on
+    /// DebugLog as upstream's are.
+    void debug(std::string_view text) {
+        if (options_.hostSettings.debugLog) debugLog_.write(text, std::chrono::system_clock::now());
+    }
     std::function<void()> onCodecStarted_;
     rig::RadioPtt radio_;  // objRadio's PTT
     host::TcpHostServer server_;

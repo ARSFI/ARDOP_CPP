@@ -24,6 +24,9 @@ enum class ProtocolState : std::uint8_t { offline, disc, iss, irs, idle, irsToIs
 /// ARDOPprotocol.ARQSubStates.
 enum class ArqSubState : std::uint8_t { issConReq, issConAck, issData, issId, irsConAck, irsData, irsFromIss, none };
 
+/// ARQSubStates.ToString, as upstream's debug log prints it ("IRSfromISS").
+[[nodiscard]] std::string_view displayName(ArqSubState state) noexcept;
+
 /// MCB.ProtocolMode ("FEC" or "ARQ").
 enum class ProtocolMode : std::uint8_t { fec, arq };
 

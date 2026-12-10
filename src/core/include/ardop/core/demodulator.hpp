@@ -150,6 +150,13 @@ struct FrameTypeDecision {
     // Connected (not pending): the mean of the two minimum distances, which
     // upstream averages into stcTuningStats; negative otherwise.
     double connectedDistance = -1;
+    // For the debug log: the N of upstream's "[Frame Type OK]N" line for the
+    // branch that accepted the type (0 when none did), and the closest type
+    // and its distance for the first byte (D1), the second byte with this
+    // session's ID (D2) and with the previous session's or 0xFF (D3).
+    int rule = 0;
+    std::array<int, 3> typeAtMin{};
+    std::array<double, 3> minDistance{5, 5, 5};
 };
 
 /// MinimalDistanceFrameType on the 40 tone magnitudes of the frame type's 10
@@ -174,6 +181,10 @@ struct DecodedFrame {
     int timingMs = -1;               // ConAck
     int snDb = 0;                    // Ping, PingAck
     int quality = 0;                 // Ping, PingAck; DataACK/NAK (DecodeACKNAK)
+    // DecodeFrame's intConstellationQuality: above 0 when the frame body was
+    // demodulated with a quality (data frames), which upstream's debug log
+    // then prints.
+    int constellationQuality = 0;
 };
 
 /// Compute4FSKSN: S:N (3 kHz) of a 64-symbol 4FSK frame from its tone
@@ -258,6 +269,16 @@ public:
         rmtLeaderMeasureMs_ = rmtLeaderMs;
     }
     [[nodiscard]] double offsetAtLastGoodDecode() const noexcept { return offsetLastGoodDecode_; }
+    /// The last frame-type decision acquireFrameType made (for the debug
+    /// log); std::nullopt when the frame type's symbols did not demodulate.
+    [[nodiscard]] const std::optional<FrameTypeDecision>& lastFrameTypeDecision() const noexcept {
+        return lastFrameTypeDecision_;
+    }
+    /// The last leader detected, as upstream's strDecodeCapture reports it:
+    /// S:N in 3 kHz from the early (2 symbol) and full (5 symbol) measures,
+    /// unrounded (dblSNdBPwrEarly - 20.8, dblSNdBPwr - 24.77).
+    [[nodiscard]] double leaderSnEarlyDb() const noexcept { return leaderSnEarlyDb_; }
+    [[nodiscard]] double leaderSnFullDb() const noexcept { return leaderSnFullDb_; }
 
 private:
     using TimePoint = std::chrono::steady_clock::time_point;
@@ -322,6 +343,8 @@ private:
     TimePoint lastGoodFrameTypeDecode_;
     TimePoint startRmtLeaderMeasure_;
     double offsetLastGoodDecode_ = 0;  // global dblOffsetLastGoodDecode
+    std::optional<FrameTypeDecision> lastFrameTypeDecision_;
+    double leaderSnEarlyDb_ = 0, leaderSnFullDb_ = 0;  // strDecodeCapture
     std::vector<double> hamming_;      // dblHammingWindow
 
     std::uint8_t lastDataFrameType_ = 0;  // bytLastDataFrameType, shared by all data decoders

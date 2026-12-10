@@ -21,6 +21,7 @@ add_executable(ardop_tests
     rig_tests.cpp
     rs_decoder_tests.cpp
     session_stats_tests.cpp
+    debug_trace_tests.cpp
     vb_tests.cpp
     version_tests.cpp
     vector_corpus_tests.cpp)

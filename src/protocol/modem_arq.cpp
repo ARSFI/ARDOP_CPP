@@ -5,8 +5,8 @@
 // with ProcessNewSamples' ARQ intercepts before a decode (ARDOP_Win 1.0.2.9,
 // plus the classic fixes docs/PORTING.md lists as adopted).
 //
-// Form status (queTNCStatus), statistics (stcTuningStats, LogStats) and
-// debug logging are left out; the monitor feed comes later.
+// Form status (queTNCStatus) and statistics (stcTuningStats, LogStats) are
+// elsewhere; the debug log lines are upstream's (Modem::setDebugLog).
 
 #include <algorithm>
 #include <optional>
@@ -37,6 +37,12 @@ int sessionBandwidth(int conAckType) {
         case 0x3C: return 2000;
         default: return 0;
     }
+}
+
+/// GetNextFrameData's mode name: the frame name less its ".E"/".O".
+std::string modeName(std::uint8_t frameType) {
+    const std::string name(core::frameName(frameType));
+    return name.size() >= 2 ? name.substr(0, name.size() - 2) : name;
 }
 
 /// EncodeConACKwTiming's strLastWavStream: "ConAck500_310 ms" (the timing
@@ -102,13 +108,22 @@ bool Modem::sendArqConnectRequest(std::string_view myCall, std::string_view targ
               kArqDefaultDlyMs);
     repeatCount_ = 1;
     connection_.sessionId = core::generateSessionId(myCall, targetCall);  // to receive the ConAck
+    debug("[GenerateSessionID] Caller=" + std::string(myCall) + ",  Target=" + std::string(targetCall) + " ID= H" +
+          text::hex(connection_.sessionId));
     pendingSessionId_ = connection_.sessionId;
+    debug("[SendARQConnectRequest] strMycall=" + std::string(myCall) + "  strTargetCall=" + std::string(targetCall) +
+          "  bytPendnigSessionID=" + text::hex(pendingSessionId_));
     post(monitor::Activity{"Calling " + std::string(targetCall)});
     return true;
 }
 
 void Modem::breakCommand() {
-    if (state_ != ProtocolState::irs) return;  // ignored outside IRS
+    if (state_ != ProtocolState::irs) {  // ignored outside IRS
+        debug("[ARDOPprotocol.Break] BREAK command received in Prototocol state=" + std::string(displayName(state_)) +
+              ", ARQState=" + std::string(displayName(arqState_)) + ", Command ignored");
+        return;
+    }
+    debug(std::string("[ARDOPprotocol.Break] BREAK command received with AutoBreak=").append(text::boolText(settings_.autoBreak)));
     breakCmd_ = true;
 }
 
@@ -123,19 +138,24 @@ bool Modem::disconnect() {
 // ---------------------------------------------------------------- receive
 
 bool Modem::beforeDecode(int frameType) {
-    if (state_ == ProtocolState::irs && arqState_ == ArqSubState::irsData && checkForDisconnect())
+    if (state_ == ProtocolState::irs && arqState_ == ArqSubState::irsData && checkForDisconnect()) {
+        debug("[ARDOPprotocol.ProcessNewSamples] Skip Data Decoding when CheckForDisconnect and ProtcolState=IRS");
         return false;  // a host DISCONNECT: no need to decode
+    }
     if (breakCmd_ && state_ == ProtocolState::irs && arqState_ == ArqSubState::irsData &&
         frameType != lastAckedDataFrameType_) {
         // Protocol rule 3.4: BREAK at once, without decoding the frame.
         // Adopted fix (1.0.3.x): 1.0.2.9 sent the BREAK but stayed in IRS
         // with the frame still buffered, so it sent BREAK again on every
         // capture block and never entered IRStoISS.
+        debug("[ARDOPprotocol.ProcessNewSamples]  " + std::to_string(queue_.queued()) + " bytes to send in ProtocolState:" +
+              std::string(displayName(state_)) + " : Send BREAK,  New protocol state=IRStoISS (Rule 3.3)");
         sendControl(0x23, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
         frameRepeatInterval_ = computeInterFrameInterval(1000 + vb::cint(rnd_.uniform() * 2000));
         setProtocolState(ProtocolState::irsToIss);
         host_.command("STATUS QUEUE BREAK new Protocol State IRStoISS @ " + timestampEx());
         enbArqRpt_ = true;  // repeat until the changeover
+        debug("[ARDOPprotocol.ProcessNewSamples] Skip Data Decoding when blnBREAKCmd and ProtcolState=IRS");
         breakCmd_ = false;
         return false;
     }
@@ -145,22 +165,31 @@ bool Modem::beforeDecode(int frameType) {
     // carriers in the memory ARQ, where they would complete the next frame
     // of that type after the turnover (review 2026-12-07 I1).  Upstream
     // does this whatever the protocol mode and blnTimeoutTriggered.
-    if (state_ == ProtocolState::irsToIss && irsToIssFrame(frameType)) return false;
+    if (state_ == ProtocolState::irsToIss && irsToIssFrame(frameType, true)) return false;
     return true;
 }
 
-bool Modem::irsToIssFrame(int frameType) {
+bool Modem::irsToIssFrame(int frameType, bool beforeDecode) {
     if (frameType >= 0 && core::isDataFrame(static_cast<std::uint8_t>(frameType))) {
         // Answer any data frame with BREAK; nothing is accepted here.
+        debug(beforeDecode ? "[ARDOPprotocol.ProcessNewSamples] Skip Data Decoding when ProtcolState=IRStoISS, Answer with BREAK"
+                           : "***[ARDOPprotocol.ProcessRcvdARQFrame]  Protocol state IRStoISS Send BREAK");
         sendControl(0x23, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
         frameRepeatInterval_ = computeInterFrameInterval(1000 + vb::cint(rnd_.uniform() * 2000));
         enbArqRpt_ = true;
         return true;
     }
     if (frameType >= 0xE0) {  // ACK: become the ISS
+        debug(std::string(beforeDecode ? "[ARDOPprotocol.ProcessNewSamples]" : "***[ARDOPprotocol.ProcessRcvdARQFrame]") +
+              " ProtocolState=IRStoISS, substate =" + std::string(displayName(arqState_)) +
+              "  ACK received. Cease BREAKS, NewProtocolState=ISS, substate ISSData");
         enbArqRpt_ = false;
         lastArqDataFrameToHost_ = -1;
-        if (currentFrameType_ == 0) initializeFrameData();
+        if (currentFrameType_ == 0) {
+            debug(beforeDecode ? "[ARDOPprotocol.ProcessRcvdARQ, ProtocolState=IRStoISS, Initializing GetNextFrameData"
+                               : "***[ARDOPprotocol.ProcessRcvdARQFrame], ProtocolState=IRStoISS, Initializing GetNextFrameData");
+            initializeFrameData();
+        }
         setProtocolState(ProtocolState::iss);
         ++linkTurnovers_;
         arqState_ = ArqSubState::issData;
@@ -181,6 +210,8 @@ void Modem::leaderDetected(double offsetHz, int snDb) {
 bool Modem::isCallToMe(std::string_view caller, std::string_view target, std::uint8_t& replySessionId) const {
     if (!isCallToMe(target)) return false;
     replySessionId = core::generateSessionId(caller, target);
+    debug("[GenerateSessionID] Caller=" + std::string(caller) + ",  Target=" + std::string(target) + " ID= H" +
+          text::hex(replySessionId));
     return true;
 }
 
@@ -196,6 +227,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
             if (ok && frameType == 0x29) {
                 // A DISC from the last session (its station missed our END):
                 // END again with that session's ID (protocol rule 1.5).
+                debug("[ARDOPprotocol.ProcessRcvdARQFrame]  DISC frame received in ProtocolState DISC, Send END with SessionID=" +
+                      text::hex(lastArqSessionId_) + " Stay in DISC state");
                 sendControl(0x2C, lastArqSessionId_, settings_.leaderLength, kArqDefaultDlyMs);
                 finalId_.stop();
                 finalId_.start(now());
@@ -218,6 +251,16 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     if (settings_.busyBlock &&
                         ((leaderTrippedBusy && msBetween(busy_.lastBusyClear(), busy_.priorLastBusyTrip()) < 600) ||
                          (!leaderTrippedBusy && msBetween(busy_.lastBusyClear(), busy_.lastBusyTrip()) < 600))) {
+                        // Upstream adds the prior busy trip, busy clear and
+                        // leader times of day; these are monotonic clock
+                        // times here, so the intervals are given instead.
+                        if (debugging())
+                            debug(std::string("[ProcessRcvdARQFrame] Con Req Blocked by BUSY! LeaderTrippedBusy=")
+                                      .append(text::boolText(leaderTrippedBusy)) +
+                                  ", Last Busy Clear - Prior Last Busy Trip=" +
+                                  std::to_string(vb::cint(msBetween(busy_.lastBusyClear(), busy_.priorLastBusyTrip()))) +
+                                  " ms,  Last Busy Clear - Last Busy Trip=" +
+                                  std::to_string(vb::cint(msBetween(busy_.lastBusyClear(), busy_.lastBusyTrip()))) + " ms");
                         busy_.clear();  // so the frame and hold time do not keep it busy
                         const auto encoded = core::encodeControl(0x2D, pendingSessionId_);
                         enbArqRpt_ = false;
@@ -229,6 +272,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                         return;
                     }
                     initializeConnection();
+                    debug("[ProcessRcvdARQFrame]1 strCallsigns(0)=" + conReqCaller_ + "  strCallsigns(1)=" + conReqTarget_ +
+                          "  bytPendnigSessionID=" + text::hex(pendingSessionId_));
                     const int reply = irsNegotiateBw(frameType);
                     if (reply != 0x2E) {
                         host_.command("TARGET " + conReqTarget_);
@@ -276,7 +321,13 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     if (!listen_) return;
                     conReqCaller_ = frame.caller;
                     conReqTarget_ = frame.target;
-                    if (!isCallToMe(frame.caller, frame.target, pendingSessionId_)) return;  // another call
+                    if (!isCallToMe(frame.caller, frame.target, pendingSessionId_)) {  // another call
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] Call to another target while in ProtocolState.IRS, "
+                              "ARQSubStates.IRSConAck...Ignore");
+                        return;
+                    }
+                    debug("[ProcessRcvdARQFrame]2 strCallsigns(0)=" + conReqCaller_ + "  strCallsigns(1)=" + conReqTarget_ +
+                          "  bytPendnigSessionID=" + text::hex(pendingSessionId_));
                     rmtLeaderMeas_ = 0;
                     const int reply = irsNegotiateBw(frameType);
                     if (reply != 0x2E) {
@@ -296,6 +347,9 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                         // No delay, so the ISS can measure its TX>RX delay.
                         sendFrame(modulate4Fsk(encoded, settings_.leaderLength), conAckLabel(encoded), 0);
                     } else {
+                        debug("[ProcessRcvdARQFrame] Incompatible bandwidth connect request. Frame type: " +
+                              std::string(core::frameName(static_cast<std::uint8_t>(frameType))) +
+                              "   MCB.ARQBandwidth:  " + settings_.arqBandwidth);
                         const auto encoded = core::encodeControl(0x2E, pendingSessionId_);
                         sendFrame(modulate4Fsk(encoded, settings_.leaderLength), core::frameName(0x2E),
                                   kArqDefaultDlyMs);
@@ -305,6 +359,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     }
                 } else if (conAck) {
                     // The ISS confirms the bandwidth and reports the leader it received.
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] IRS Measured RoundTrip = " + std::to_string(arqRtMeasuredMs_) +
+                          " ms");
                     if (connection_.measuredRtMs == 0) connection_.measuredRtMs = arqRtMeasuredMs_;
                     connection_.sessionBw = sessionBandwidth(frameType);
                     calculateOptimumLeader(frame.timingMs, settings_.leaderLength);
@@ -340,6 +396,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     return;
                 }
                 if (ok && frameType == 0x29) {  // DISC from the ISS (protocol rule 1.5)
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame]  DISC frame received in ProtocolState IRS, IRSData...going to DISC state");
                     endSessionOnDisc();
                     queue_.clear();
                     finalId_.stop();
@@ -350,6 +407,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     return;
                 }
                 if (ok && frameType == 0x2C) {  // END from the ISS
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame]  END frame received in ProtocolState IRS, IRSData...going to DISC state");
                     logStatsIfAccumulating();
                     host_.command("DISCONNECTED");
                     host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
@@ -363,15 +421,22 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                 if (frameType == 0x23) {
                     // BREAK from a new IRS that missed our ACK and is still
                     // in IRStoISS: the ACK lets it complete the changeover.
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame]  Break received in ProtocolState " + std::string(displayName(state_)) +
+                          ", substate: " + std::string(displayName(arqState_)));
                     enbArqRpt_ = false;
                     sendAck(100, connection_.calcLeader, kArqDefaultDlyMs);
                     timeoutTrip_ = now();
                     return;
                 }
                 if (frameType == 0x24) {  // IDLE
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame]  IDLE received in ProtocolState " + std::string(displayName(state_)) +
+                          ", substate: " + std::string(displayName(arqState_)));
                     enbArqRpt_ = false;
                     if ((settings_.autoBreak && queue_.queued() > 0) || breakCmd_) {
                         // Data to send (or BREAK): safe to BREAK now (rule 3.3).
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame]  " + std::to_string(queue_.queued()) +
+                              " bytes to send in ProtocolState:" + std::string(displayName(state_)) +
+                              " : Send BREAK,  New protocol state=IRStoISS (Rule 3.3)");
                         sendControl(0x23, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
                         frameRepeatInterval_ = computeInterFrameInterval(1000 + vb::cint(rnd_.uniform() * 2000));
                         setProtocolState(ProtocolState::irsToIss);
@@ -387,11 +452,17 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                 }
                 if (checkForDisconnect()) return;  // host DISCONNECT
                 if (ok && data) {
-                    if (rmtLeaderMeas_ == 0) rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
+                    if (rmtLeaderMeas_ == 0) {
+                        rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] IRS (receiving data) RmtLeaderMeas=" +
+                              std::to_string(rmtLeaderMeas_) + " ms");
+                    }
                     if (arqState_ == ArqSubState::irsData && breakCmd_ && frameType != lastAckedDataFrameType_) {
                         // Rule 3.4 (a BREAK that arrived while decoding):
                         // BREAK before passing on data the ISS has not seen ACKed.
                         timeoutTrip_ = now();
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] Data Frame Rcvd in ProtocolState=IRSData with blnBREAKCmd "
+                              "set. Send BREAK with Repeat and set ProtocolState=IRStoISS (Rule 3.4)");
                         sendControl(0x23, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);
                         frameRepeatInterval_ = computeInterFrameInterval(1000 + vb::cint(rnd_.uniform() * 2000));
                         enbArqRpt_ = true;
@@ -400,12 +471,16 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                         return;
                     }
                     if (frameType != lastArqDataFrameToHost_) {  // not a repeat the ISS sent for a missed ACK
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] Add ARQ Tag to data and send to Host", DebugGate::commandTrace);
                         addTagToDataAndSendToHost(frame.data, "ARQ");
                         lastArqDataFrameToHost_ = frameType;
                         timeoutTrip_ = now();
                     }
-                    if (arqState_ == ArqSubState::irsFromIss)
+                    if (arqState_ == ArqSubState::irsFromIss) {
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] Data Rcvd in ProtocolState=IRSData, Substate IRSfromISS Go to "
+                              "Substate IRSData");
                         arqState_ = ArqSubState::irsData;  // changeover complete; this IRS may now BREAK (rule 3.5)
+                    }
                     sendAck(demod.lastReceivedFrameQuality(), connection_.calcLeader, kArqDefaultDlyMs);
                     enbArqRpt_ = false;
                     lastAckedDataFrameType_ = frameType;
@@ -416,8 +491,14 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     // longer decodes: ACK it again so the ISS moves on.
                     sendAck(demod.lastReceivedFrameQuality(), connection_.calcLeader, kArqDefaultDlyMs);
                     enbArqRpt_ = false;
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] Data Decode Failed but Frame Type matched last ACKed. Send ACK, "
+                          "data already passed to host. ");
                 } else if (!ok && data) {
-                    if (arqState_ == ArqSubState::irsFromIss) arqState_ = ArqSubState::irsData;
+                    if (arqState_ == ArqSubState::irsFromIss) {
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] Data Frame Type Rcvd in ProtocolState=IRSData, Substate "
+                              "IRSfromISS Go to Substate IRSData");
+                        arqState_ = ArqSubState::irsData;
+                    }
                     const auto encoded = core::encodeDataNak(demod.lastReceivedFrameQuality(), connection_.sessionId);
                     sendFrame(modulate4Fsk(encoded, connection_.calcLeader),
                               "DataNAK_Q" + std::to_string(demod.lastReceivedFrameQuality()), kArqDefaultDlyMs);
@@ -431,26 +512,33 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
             // Normally answered in beforeDecode, undecoded, as upstream's
             // ProcessNewSamples does ("normally this state would not be
             // reached"); ProcessRcvdARQFrame keeps the same branches.
-            irsToIssFrame(frameType);
+            irsToIssFrame(frameType, false);
             return;
 
         case ProtocolState::idle:  // the ISS has nothing to send and waits for a BREAK
             if (!ok) return;
-            if (checkForDisconnect()) return;
+            if (checkForDisconnect()) {
+                debug("[ARDOPprotocol.ProcessRcvdARQFrame] Check for Disconnect = True, DISC frame sent");
+                return;
+            }
             if (frameType == 0x23) {  // BREAK: become the IRS (rule 3.6)
                 timeoutTrip_ = now();
                 enbArqRpt_ = false;
                 sendAck(100, connection_.calcLeader, kArqDefaultDlyMs);
+                debug("[ARDOPprotocol.ProcessRcvdARQFrame] BREAK Rcvd from IDLE, Go to IRS, Substate IRSfromISS");
                 host_.command("STATUS BREAK received from Protocol State IDLE, new state IRS @ " + timestampEx());
                 setProtocolState(ProtocolState::irs);
                 arqState_ = ArqSubState::irsFromIss;
                 ++linkTurnovers_;
                 lastArqDataFrameToHost_ = -1;
             } else if (frameType >= 0xE0 && queue_.queued() > 0) {  // ACK, and data to send
+                debug("[ARDOPprotocol.ProcessedRcvdARQFrame] Protocol state IDLE, ACK Received with Data to send. Go to ISS Data "
+                      "state.");
                 setProtocolState(ProtocolState::iss);
                 arqState_ = ArqSubState::issData;
                 sendData(false);
             } else if (frameType == 0x29) {  // DISC (rule 1.5)
+                debug("[ARDOPprotocol.ProcessRcvdARQFrame]  DISC frame received Send END...go to DISC state");
                 endSessionOnDisc();
                 finalId_.stop();
                 finalId_.start(now());
@@ -459,6 +547,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                 setProtocolState(ProtocolState::disc);
                 enbArqRpt_ = false;
             } else if (frameType == 0x2C) {  // END
+                debug("[ARDOPprotocol.ProcessRcvdARQFrame]  END received ... going to DISC state");
                 logStatsIfAccumulating();
                 host_.command("DISCONNECTED");
                 host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
@@ -473,6 +562,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
         case ProtocolState::iss:
             if (arqState_ == ArqSubState::issConReq) {  // calling, waiting for the IRS's ConAck
                 if (ok && conAck) {  // rule 1.4
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] ISS Measured RoundTrip = " + std::to_string(arqRtMeasuredMs_) +
+                          " ms");
                     if (connection_.measuredRtMs == 0) connection_.measuredRtMs = arqRtMeasuredMs_;
                     connection_.sessionBw = sessionBandwidth(frameType);
                     calculateOptimumLeader(frame.timingMs, settings_.leaderLength);
@@ -485,13 +576,19 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     sendFrame(modulate4Fsk(encoded, settings_.leaderLength), conAckLabel(encoded), 0);
                     frameRepeatInterval_ = computeInterFrameInterval(1500);
                     enbArqRpt_ = true;  // repeat the ConAck until the IRS answers
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] Compatible bandwidth received from IRS ConAck: " +
+                          std::to_string(connection_.sessionBw) + " Hz");
                     lastFecIdSent_ = now();
                 } else if (ok && frameType == 0x2D) {  // ConRejBusy (rule 1.5)
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] ConRejBusy received from " + connection_.remoteCallsign +
+                          " in ARQState " + std::string(displayName(arqState_)) + " ABORT Connect Request");
                     host_.command("REJECTEDBUSY " + connection_.remoteCallsign);
                     host_.command("STATUS ARQ CONNECTION REJECTED BY " + connection_.remoteCallsign +
                                   ", REMOTE STATION BUSY.");
                     abort();
                 } else if (ok && frameType == 0x2E) {  // ConRejBW (rule 1.3)
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] ConRejBW received from " + connection_.remoteCallsign +
+                          " in ARQState " + std::string(displayName(arqState_)) + " ABORT Connect Request");
                     host_.command("REJECTEDBW " + connection_.remoteCallsign);
                     host_.command("STATUS ARQ CONNECTION REJECTED BY " + connection_.remoteCallsign + ", INCOMPATIBLE BW.");
                     abort();
@@ -500,9 +597,13 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
             }
             if (arqState_ == ArqSubState::issConAck) {
                 if (ok && frameType >= 0xE0) {  // the IRS received our ConAck
-                    if (rmtLeaderMeas_ == 0) rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
+                    if (rmtLeaderMeas_ == 0) {
+                        rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] ISS RmtLeaderMeas=" + std::to_string(rmtLeaderMeas_) + " ms");
+                    }
                     avgQuality_ = 0;
                     enbArqRpt_ = false;  // stop the ConAck repeats
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] ACK received in ARQState " + std::string(displayName(arqState_)));
                     sendData(false);
                     arqConnected_ = true;
                     lastArqDataFrameAcked_ = 0;
@@ -515,18 +616,27 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     nakCtr_ = 0;
                     ackCtr_ = 0;
                 } else if (ok && frameType == 0x2D) {
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] ConRejBusy received from " + connection_.remoteCallsign +
+                          " in ARQState " + std::string(displayName(arqState_)) + " ABORT Connect Request");
                     host_.command("REJECTEDBUSY " + connection_.remoteCallsign);
                     host_.command("STATUS ARQ CONNECTION REJECTED BY " + connection_.remoteCallsign +
                                   ", REMOTE STATION BUSY.");
                     abort();
                 } else if (ok && frameType == 0x2E) {
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] ConRejBW received from " + connection_.remoteCallsign +
+                          " in ARQState " + std::string(displayName(arqState_)) + " ABORT Connect Request");
                     host_.command("REJECTEDBW " + connection_.remoteCallsign);
                     host_.command("STATUS ARQ CONNECTION REJECTED BY " + connection_.remoteCallsign + ", INCOMPATIBLE BW.");
                     abort();
                 } else if (frameType == 0x23) {
                     // The IRS has data and BREAKs: we missed its ACK to our
                     // ConAck, so take the BREAK as that ACK and turn over.
-                    if (rmtLeaderMeas_ == 0) rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
+                    if (rmtLeaderMeas_ == 0) {
+                        rmtLeaderMeas_ = demod.remoteLeaderMeasureMs();
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] ISS RmtLeaderMeas=" + std::to_string(rmtLeaderMeas_) + " ms");
+                    }
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] BREAK received in ARQState " + std::string(displayName(arqState_)) +
+                          " Processed as implied ACK");
                     queue_.clear();
                     if (!arqConnected_) {
                         post(monitor::Activity{"Connected " + connection_.remoteCallsign});  // mnuBusy
@@ -556,6 +666,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     timeoutTrip_ = now();
                     if (lastFrameSentData_) {
                         ++ackCtr_;
+                        debug("[ARDOPprotocol.ProcessRcvdARQFrame] Set bytLastARQDataFrameACKed to " +
+                              text::hex(lastDataFrameSent_));
                         lastArqDataFrameAcked_ = lastDataFrameSent_;  // for the parity toggle
                         computeQualityAvg(38 + 2 * (frameType - 0xE0));
                         gearshift9();
@@ -582,6 +694,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     return;
                 }
                 if (frameType == 0x29) {  // DISC (rule 1.5)
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame]  DISC frame received Send END...go to DISC state");
                     endSessionOnDisc();
                     discRepeating_ = false;
                     finalId_.stop();
@@ -592,6 +705,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     return;
                 }
                 if (frameType == 0x2C) {  // END
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame]  END received ... going to DISC state");
                     logStatsIfAccumulating();
                     host_.command("DISCONNECTED");
                     host_.command("STATUS ARQ CONNECTION ENDED WITH " + connection_.remoteCallsign);
@@ -606,6 +720,8 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
                     // BREAKing to become the ISS.
                     nakCtr_ = 0;
                     ackCtr_ = 0;
+                    debug("[ARDOPprotocol.ProcessRcvdARQFrame] BREAK Rcvd from ARQState ISSData, Go to ProtocolState IRS & "
+                          "substate IRSfromISS , send ACK");
                     host_.command(
                         "STATUS BREAK received from Protocol State ISS substate ISSData, new state IRS substate IRSfromISS @ " +
                         timestampEx());
@@ -630,6 +746,7 @@ void Modem::processRcvdArqFrame(int frameType, const core::DecodedFrame& frame) 
 void Modem::sendData(bool restoreQueue) {
     if (discRepeating_) return;
     if (restoreQueue) {
+        debug("[ARDOPprotocol.SendData] Restoring " + std::to_string(qDataInProcess_.size()) + " bytes to OB Queue");
         queue_.restore(qDataInProcess_);
         connection_.bytesSent -= static_cast<int>(qDataInProcess_.size());
         qDataInProcess_.clear();
@@ -656,6 +773,7 @@ void Modem::sendData(bool restoreQueue) {
 
 void Modem::sendDataFrame() {
     if (queue_.queued() > 0) {  // rule 2.1
+        debug("[ARDOPprotocol.SendData] DataToSend = " + std::to_string(queue_.queued()) + " bytes, In ProtocolState ISS");
         std::uint8_t frameType = 0;
         bool psk = false;
         qDataInProcess_ = getNextFrameData(shiftUpDn_, frameType, psk, false);
@@ -678,10 +796,12 @@ void Modem::sendDataFrame() {
         return;
     }
     // Nothing to send: IDLE, repeated, until the IRS BREAKs (rule 3.1).
+    debug("[ARDOPprotocol.SendData] DataToSend = 0 bytes, ProtocolState ISS>IDLE (Rule 3.1)");
     lastFrameSentData_ = false;
     timeoutTrip_ = now();
     const auto encoded = core::encodeControl(0x24, connection_.sessionId);
     const auto samples = modulate4Fsk(encoded, connection_.calcLeader);
+    debug("[ARDOPprotocol.SendData]  Send IDLE with Repeat, Set ProtocolState=IDLE ");
     setProtocolState(ProtocolState::idle);
     enbArqRpt_ = true;
     sendFrame(samples, core::frameName(0x24), kArqDefaultDlyMs);
@@ -691,6 +811,7 @@ void Modem::sendDataFrame() {
 
 bool Modem::send10MinId() {
     if (now() - lastFecIdSent_ <= 10min || discRepeating_) return false;
+    debug("[ARDOPptocol.Send10MinID] Send ID Frame");
     enbArqRpt_ = false;
     const auto encoded = core::encodeIdFrame(connection_.localCallsign, settings_.gridSquare);
     sendFrame(modulate4Fsk(encoded, 0), idFrameName(connection_.localCallsign), kArqDefaultDlyMs);  // rule 4.0
@@ -731,6 +852,9 @@ int Modem::irsNegotiateBw(int conReqType) {
 
 void Modem::calculateOptimumLeader(int reportedReceivedLeaderMs, int leaderSentMs) {
     connection_.calcLeader = std::max(160, 120 + leaderSentMs - reportedReceivedLeaderMs);
+    debug("[ARDOPprotocol.CalcualteOptimumLeader] Leader Sent=" + std::to_string(leaderSentMs) +
+          "  ReportedReceived=" + std::to_string(reportedReceivedLeaderMs) +
+          "  Calculated=" + std::to_string(connection_.calcLeader));
 }
 
 void Modem::initializeFrameData() {
@@ -745,43 +869,63 @@ OutboundQueue::Bytes Modem::getNextFrameData(int& upDn, std::uint8_t& frameTypeT
         shiftUpThresholds_ = core::shiftUpThresholds(connection_.sessionBw, settings_.tuningRange);
         frameTypePtr_ = 2;  // start near the middle for every bandwidth
         currentFrameType_ = frameTypesForBw_.size() > 2 ? frameTypesForBw_[2] : 0;
+        debug("[ARDOPprotocol.GetNextFrameData] Initial Frame Type: " + std::string(core::frameName(currentFrameType_)));
         upDn = 0;
         framePending_ = false;
         return {};
     }
     const int last = static_cast<int>(frameTypesForBw_.size()) - 1;
+    std::string_view shift;  // strShift
     if (upDn < 0) {  // more robust
         if (frameTypePtr_ > 0) {
             frameTypePtr_ = std::max(0, frameTypePtr_ + upDn);
             currentFrameType_ = frameTypesForBw_[static_cast<std::size_t>(frameTypePtr_)];
+            shift = "Shift Down";
         }
         upDn = 0;
     } else if (upDn > 0) {  // faster
         if (frameTypePtr_ < last) {
             frameTypePtr_ = std::min(last, frameTypePtr_ + upDn);
             currentFrameType_ = frameTypesForBw_[static_cast<std::size_t>(frameTypePtr_)];
+            shift = "Shift Up";
         }
         upDn = 0;
     }
     if (!core::isDataFrame(currentFrameType_)) return {};  // upstream logs it
     // Always toggle the parity from the last frame ACKed, so a mode shift
     // before the IRS ACKs the new type cannot repeat a parity.
-    if (lastArqDataFrameAcked_ > 0)
+    int branch = 0;  // the N of upstream's "GetNextFrameData]N" line
+    if (lastArqDataFrameAcked_ > 0) {
         frameTypeToSend = (lastArqDataFrameAcked_ & 1) ? currentFrameType_ & 0xFE : currentFrameType_ | 1;
-    else
+        branch = (lastArqDataFrameAcked_ & 1) ? 1 : 2;
+    } else {
         frameTypeToSend = (lastDataFrameSent_ & 1) ? currentFrameType_ & 0xFE : currentFrameType_ | 1;
+        branch = (lastDataFrameSent_ & 1) ? 3 : 4;
+    }
+    debug("[ARDOPprotocol.GetNextFrameData]" + std::to_string(branch) + " Set bytFrameTypeToSend to " +
+          text::hex(frameTypeToSend));
     lastDataFrameSent_ = frameTypeToSend;
+    if (shift.empty())
+        debug("[ARDOPprotocol.GetNextFrameData] No shift, Frame Type: " + std::string(core::frameName(frameTypeToSend)));
+    else
+        debug("ARDOPprotocol.GetNextFrameData] " + std::string(shift) + ", Frame Type: " +
+              std::string(core::frameName(frameTypeToSend)));
     psk = core::frameName(frameTypeToSend).find("PSK") != std::string_view::npos;
     const auto info = core::frameParameters(currentFrameType_).value_or(core::FrameParameters{});
+    debug("*** Call GetDatFromQueue[GetNextFrameData] 1");
     return getDataFromQueue(info.dataLength * info.numCarriers);
 }
 
 void Modem::computeQualityAvg(int reportedQuality) {
     constexpr double alpha = 0.6;  // smaller = smoother but slower shifting
-    if (avgQuality_ == 0)
+    if (avgQuality_ == 0) {
         avgQuality_ = reportedQuality;
-    else
+        debug("[ARDOPprotocol.ComputeQualityAvg] Initialize AvgQuality=" + std::to_string(avgQuality_));
+    } else {
         avgQuality_ = vb::cint(avgQuality_ * (1 - alpha) + alpha * reportedQuality);  // Math.Round: ties to even
+        debug("[ARDOPprotocol.ComputeQualityAvg] Reported Quality=" + std::to_string(reportedQuality) +
+              "  New Avg Quality=" + std::to_string(avgQuality_));
+    }
 }
 
 void Modem::gearshift9() {
@@ -790,13 +934,18 @@ void Modem::gearshift9() {
     const auto cancelIf = [&](bool fits) {
         if (fits) shiftUpDn_ = 0;
     };
+    const auto mode = [this](int ptr) { return modeName(frameTypesForBw_[static_cast<std::size_t>(ptr)]); };
     if (frameTypePtr_ > 0 && nakCtr_ >= 2) {  // two NAKs without an ACK: shift down
+        debug("[ARDOPprotocol.Gearshift_9] intNAKCtr=" + std::to_string(nakCtr_) + " Shift down from Frame type " +
+              mode(frameTypePtr_) + " New Mode: " + mode(frameTypePtr_ - 1));
         shiftUpDn_ = -1;
         avgQuality_ = 0;  // the next quality becomes the average
         nakCtr_ = 0;
         ackCtr_ = 0;
     } else if (frameTypePtr_ <= last && avgQuality_ > shiftUpThresholds_[static_cast<std::size_t>(frameTypePtr_)] &&
                frameTypePtr_ < last && ackCtr_ >= 2) {
+        debug("[ARDOPprotocol.Gearshift_9] intACKCtr=" + std::to_string(ackCtr_) + " Shift Up from Frame type " +
+              mode(frameTypePtr_) + " New Mode: " + mode(frameTypePtr_ + 1));
         shiftUpDn_ = 1;  // unless what is left fits the current mode
         if (settings_.tuningRange == 0) {  // FM-only modes
             switch (frameTypePtr_) {
@@ -845,6 +994,17 @@ void Modem::gearshift9() {
             default: break;
         }
     }
+    if (debugging()) {
+        const int newPtr = frameTypePtr_ + shiftUpDn_;
+        const std::string newMode = newPtr >= 0 && newPtr <= last ? mode(newPtr) : std::string();
+        if (shiftUpDn_ == 0)
+            debug("[ARDOPprotocol.Gearshift_9]  AvgQuality=" + std::to_string(avgQuality_) + "  No Shift, current mode: " +
+                  newMode + " Bytes remaining= " + std::to_string(bytesRemaining));
+        else
+            debug("[ARDOPprotocol.Gearshift_9] ShiftUpDn =" + std::to_string(shiftUpDn_) +
+                  ", AvgQuality=" + std::to_string(avgQuality_) + "  Resetting to  to 0,  New Mode: " + newMode +
+                  " Bytes remaining= " + std::to_string(bytesRemaining));
+    }
     if (shiftUpDn_ != 0) {
         avgQuality_ = 0;
         nakCtr_ = 0;
@@ -858,6 +1018,7 @@ void Modem::gearshift9() {
 
 bool Modem::checkForDisconnect() {
     if (!arqDisconnect_) return false;
+    debug("[ARDOPprotocol.CheckForDisconnect]  ARQ Disconnect ...Sending DISC (repeat)");
     host_.command("STATUS INITIATING ARQ DISCONNECT");
     sendControl(0x29, connection_.sessionId, connection_.calcLeader, kArqDefaultDlyMs);  // DISC, repeated
     frameRepeatInterval_ = computeInterFrameInterval(2000);
@@ -871,7 +1032,9 @@ bool Modem::checkForDisconnect() {
 // ---------------------------------------------------------------- repeats
 
 bool Modem::getNextArqFrame() {
+    debug("GetNextARQFrame intPingRpt=" + std::to_string(pingRepeats_));  // unconditional upstream
     if (abort_) {  // ABORT (dirty disconnect)
+        debug("[ARDOPprotocol.GetNextARQFrame] ABORT...going to ProtocolState DISC, Return False");
         // Adopted fix (2026-11-02): retire the unsent frame too, so it
         // cannot be played from DISC.
         framePending_ = false;
@@ -915,6 +1078,7 @@ bool Modem::getNextArqFrame() {
                                 state_ == ProtocolState::irs || state_ == ProtocolState::irsToIss;
     if (connectedState && std::chrono::duration<double>(now() - timeoutTrip_).count() > settings_.arqTimeout) {
         if (!timeoutTriggered_) {  // rule 1.7
+            debug("[ARDOPprotocol.GetNexARQFrame] Timeout setting SendTimeout timer to start.");
             enbArqRpt_ = false;
             timeoutTriggered_ = true;
             sendTimeout_.start(now());
@@ -941,6 +1105,7 @@ bool Modem::cancelPendingArqConnection() {
     // A host DISCONNECT while the connection is still being negotiated.
     if (!arqDisconnect_) return false;
     if (arqState_ != ArqSubState::issConReq && arqState_ != ArqSubState::irsConAck) return false;
+    debug("[ARDOPprotocol.CancelPendingARQConnection] Cancel pending ARQ negotiation");
     framePending_ = false;
     enbArqRpt_ = false;
     discRepeating_ = false;

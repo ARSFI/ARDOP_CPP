@@ -470,6 +470,7 @@ DecodedFrame Demodulator::decodeFrame(int frameType, const DecodeContext& contex
             break;
     }
     if (constellationQuality > 0) lastRcvdFrameQuality_ = constellationQuality;
+    out.constellationQuality = constellationQuality;
     return out;
 }
 

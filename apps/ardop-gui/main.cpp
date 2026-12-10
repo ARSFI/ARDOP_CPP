@@ -163,8 +163,10 @@ int main(int argc, char** argv) {
         soundCard = card.get();
         port = std::move(card);
     }
-    // LogStats' ARDOP_WinTNC_ARQSession_<date>.log beside the daily logs.
+    // LogStats' ARDOP_WinTNC_ARQSession_<date>.log and, with DebugLog on,
+    // the debug log ARDOP_WinTNC_Debug_<date>.log beside the daily logs.
     cl->engine.sessionLogDir = logDir;
+    cl->engine.debugLogDir = logDir;
     const auto tcp = cl->engine.tcp;
     ardop::tnc::EngineThread engine(cl->engine, std::move(port), queue, fileLog);
     engine.post([soundCard, &queue, fileLog](ardop::tnc::Engine& e) {

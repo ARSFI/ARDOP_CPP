@@ -216,6 +216,21 @@ public:
     using SessionStatsSink = std::function<void(const SessionStats&)>;
     void setSessionStatsSink(SessionStatsSink sink) { sessionStatsSink_ = std::move(sink); }
 
+    /// Logs.WriteDebug: the lines ARDOP_Win writes to its debug log
+    /// (ARDOP_WinTNC_Debug_<yyyyMMdd>.log), with upstream's text, at the
+    /// points upstream writes them.  Most are gated by MCB.DebugLog, a few
+    /// by MCB.CommandTrace; `enabled` is asked for each line, before it is
+    /// formatted, since the host or the setup form can change either at any
+    /// time.  The application adds the timestamp.  docs/PORTING.md lists
+    /// what is left out.
+    enum class DebugGate : std::uint8_t { debugLog, commandTrace };
+    using DebugEnabled = std::function<bool(DebugGate)>;
+    using DebugSink = std::function<void(std::string_view)>;
+    void setDebugLog(DebugEnabled enabled, DebugSink sink) {
+        debugEnabled_ = std::move(enabled);
+        debugSink_ = std::move(sink);
+    }
+
     /// The wall clock for the UTC timestamps upstream puts in some STATUS
     /// text (TimestampEx); system_clock by default.
     using WallClock = std::function<std::chrono::system_clock::time_point()>;
@@ -268,8 +283,9 @@ private:
     // ARQ (modem_arq.cpp)
     void processRcvdArqFrame(int frameType, const core::DecodedFrame& frame);
     /// IRStoISS: a data frame answered with BREAK, an ACK making this
-    /// station the ISS.  False for any other frame.
-    bool irsToIssFrame(int frameType);
+    /// station the ISS.  False for any other frame.  `beforeDecode`: from
+    /// ProcessNewSamples' intercept (it picks upstream's debug text).
+    bool irsToIssFrame(int frameType, bool beforeDecode);
     void sendData(bool restoreQueue);
     void sendDataFrame();  // the rest of SendData, after any 10 minute ID
     bool send10MinId();
@@ -291,6 +307,18 @@ private:
     /// end of playback: upstream's callers block in SendFrame or StartFEC
     /// until then.
     void whenSilent(std::function<void()> fn);
+
+    // Debug log (setDebugLog): `If MCB.DebugLog Then Logs.WriteDebug(...)`.
+    [[nodiscard]] bool debugging(DebugGate gate = DebugGate::debugLog) const {
+        return debugSink_ && debugEnabled_ && debugEnabled_(gate);
+    }
+    void debug(std::string_view text, DebugGate gate = DebugGate::debugLog) const {
+        if (debugging(gate)) debugSink_(text);
+    }
+    /// The debug lines for a frame type decision (MinimalDistanceFrameType).
+    void debugFrameType(int frameType) const;
+    /// The debug lines DecodeFrame and its decoders write for a frame.
+    void debugDecodedFrame(int frameType, const core::DecodedFrame& frame) const;
 
     // Monitor feed.
     void post(monitor::Event event) const {
@@ -345,6 +373,8 @@ private:
     };
     std::optional<LastPing> lastPing_;
     MonitorSink monitorSink_;
+    DebugEnabled debugEnabled_;
+    DebugSink debugSink_;
     monitor::LevelMeter levelMeter_;
     core::BusySpectrum monitorSpectrum_;  // the waterfall's FFT, apart from the busy detector's
     core::Modulator modulator_;
@@ -423,6 +453,7 @@ private:
     TimePoint nextPlay_;            // dttNextPlay
     std::vector<std::int16_t> wave_;  // memWaveStream
     std::string lastWaveName_;
+    TimePoint playStarted_;           // dttTestStart (the debug log's "Play stop. Length")
     std::vector<std::function<void()>> whenSilent_;  // work waiting for playback to end
     // UpdateBusyDetector's Statics
     bool lastBusyStatus_ = false;

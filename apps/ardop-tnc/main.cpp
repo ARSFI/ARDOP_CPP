@@ -130,10 +130,11 @@ int main(int argc, char** argv) {
     ardop::audio::PacedAudioPort nullAudio;
     ardop::audio::DevicePort soundCard({.backend = cl->audioBackend});
     ardop::audio::AudioPort& audio = cl->nullAudio ? static_cast<ardop::audio::AudioPort&>(nullAudio) : soundCard;
-    // LogStats' ARDOP_WinTNC_ARQSession_<date>.log beside the --log file
-    // (none without --log).
+    // LogStats' ARDOP_WinTNC_ARQSession_<date>.log and the debug log
+    // ARDOP_WinTNC_Debug_<date>.log beside the --log file (none without --log).
     auto options = cl->engine;
     if (!cl->logPath.empty()) options.sessionLogDir = std::filesystem::absolute(cl->logPath).parent_path().string();
+    options.debugLogDir = options.sessionLogDir;  // and upstream's debug log, with DebugLog on
     ardop::tnc::Engine engine(std::move(options), audio, {}, log);
     engine.setCodecStartedHook([&] {
         if (cl->nullAudio) {

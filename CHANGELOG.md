@@ -11,6 +11,25 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+### Added
+
+- **ARDOP_Win's debug log.** With "Enable TNC debug logging" on in Setup
+  (the default, `DebugLog=True`), the TNC writes
+  `ARDOP_WinTNC_Debug_<date>.log` in its `Logs` folder, as ARDOP_Win does:
+  every frame heard (its type, how close the match was, whether it decoded
+  and its quality), every frame sent and how long it played, PTT, and each
+  ARQ decision (ACK, NAK, BREAK, mode shifts, timeouts), in ARDOP_Win's own
+  words and with millisecond times. `ardop-tnc` writes it beside its
+  `--log` file. This is what to send with a report of a session that
+  connects and then stalls. The differences from ARDOP_Win's are in
+  docs/PORTING.md.
+
+### Fixed
+
+- The ARQ session log's "Remote Reported My Leader" was always 0; it now
+  shows the leader length the other station reported in its ConAck, as
+  ARDOP_Win does.
+
 ## 1.0.0-beta.3 (2026-12-09)
 
 No change to frames, timing or modes since beta.2.

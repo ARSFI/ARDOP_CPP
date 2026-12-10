@@ -1,6 +1,7 @@
 # ardop-tnc: the headless TNC.  The engine and options are a library so the
 # tests can run two TNCs end to end.
 add_library(ardop_tnc_engine
+    debug_log.cpp
     engine.cpp
     engine_thread.cpp
     ini_file.cpp
