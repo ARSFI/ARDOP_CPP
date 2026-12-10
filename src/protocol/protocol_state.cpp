@@ -23,6 +23,20 @@ std::string_view displayName(ProtocolState state) noexcept {
     return "";
 }
 
+std::string_view displayName(ArqSubState state) noexcept {
+    switch (state) {
+        case ArqSubState::issConReq: return "ISSConReq";
+        case ArqSubState::issConAck: return "ISSConAck";
+        case ArqSubState::issData: return "ISSData";
+        case ArqSubState::issId: return "ISSId";
+        case ArqSubState::irsConAck: return "IRSConAck";
+        case ArqSubState::irsData: return "IRSData";
+        case ArqSubState::irsFromIss: return "IRSfromISS";
+        case ArqSubState::none: return "None";
+    }
+    return "";
+}
+
 std::string_view hostName(ProtocolState state) noexcept {
     switch (state) {
         case ProtocolState::offline: return "OFFLINE";

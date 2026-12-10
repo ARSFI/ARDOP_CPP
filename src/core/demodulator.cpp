@@ -296,6 +296,8 @@ bool Demodulator::searchForLeader(std::span<const std::int32_t> samples, int& pt
             ++stats_.leaderDetects;
         }
         snDb = vb::cint(snDbPwr - 24.77);  // 10 log(3000 / 10): S:N in 3 kHz
+        leaderSnEarlyDb_ = snDbEarly - 20.8;
+        leaderSnFullDb_ = snDbPwr - 24.77;
         startRmtLeaderMeasure_ = now;
         priorFineOffset_ = 1000;
         return true;
@@ -582,32 +584,39 @@ FrameTypeDecision minimalDistanceFrameType(std::span<const std::int32_t, 40> ton
             iAtMin3 = type;
         }
     }
-    const auto good = [](int type) { return FrameTypeDecision{type, true}; };
-    const auto plain = [](int type) { return FrameTypeDecision{type, false}; };
-    const FrameTypeDecision none{};
+    // Every decision carries the minimum distances for the debug log, and
+    // `rule` is the N of upstream's "[Frame Type OK]N" line.
+    const auto withDistances = [&](FrameTypeDecision d) {
+        d.typeAtMin = {iAtMin1, iAtMin2, iAtMin3};
+        d.minDistance = {minDistance1, minDistance2, minDistance3};
+        return d;
+    };
+    const auto good = [&](int type, int rule) { return withDistances({type, true, -1, rule}); };
+    const auto plain = [&](int type, int rule) { return withDistances({type, false, -1, rule}); };
+    const FrameTypeDecision none = withDistances({});
 
     if (sessionId == 0xFF) {
         // DISC from the previous session (its END was missed).
-        if (iAtMin1 == 0x29 && iAtMin3 == 0x29 && (minDistance1 < 0.3 || minDistance3 < 0.3)) return plain(iAtMin1);
+        if (iAtMin1 == 0x29 && iAtMin3 == 0x29 && (minDistance1 < 0.3 || minDistance3 < 0.3)) return plain(iAtMin1, 1);
         if (iAtMin1 == iAtMin2 && (minDistance1 < 0.4 || minDistance2 < 0.4)) {
-            return good(iAtMin1);
+            return good(iAtMin1, 2);
         }
         if (minDistance1 < 0.4 && minDistance1 < minDistance2 && isDataFrame(static_cast<std::uint8_t>(iAtMin1)))
-            return plain(iAtMin1);
+            return plain(iAtMin1, 3);
         if (minDistance2 < 0.4 && minDistance2 < minDistance1 && isDataFrame(static_cast<std::uint8_t>(iAtMin2)))
-            return plain(iAtMin2);
+            return plain(iAtMin2, 4);
         return none;
     }
     if (context.pending) {
         if (iAtMin1 == iAtMin2) {
             if (minDistance1 < 0.4 || minDistance2 < 0.4) {
-                return good(iAtMin1);
+                return good(iAtMin1, 5);
             }
             return none;
         }
         if (iAtMin1 == iAtMin3) {  // a repeated ConReq (the ISS missed our ConAck)
             if (iAtMin1 >= 0x31 && iAtMin1 <= 0x38 && (minDistance1 < 0.4 || minDistance3 < 0.4)) {
-                return good(iAtMin1);
+                return good(iAtMin1, 6);
             }
             return none;
         }
@@ -615,26 +624,27 @@ FrameTypeDecision minimalDistanceFrameType(std::span<const std::int32_t, 40> ton
         // used the last candidate's), and one disagreeing copy cannot give
         // ConRejBusy/ConRejBW (2026-10-26).
         const auto conRej = [](int type) { return type == 0x2D || type == 0x2E; };
-        if (minDistance1 < minDistance2 && minDistance1 < 0.3 && !conRej(iAtMin1)) return plain(iAtMin1);
-        if (minDistance2 < minDistance1 && minDistance2 < 0.3 && !conRej(iAtMin2)) return plain(iAtMin2);
+        if (minDistance1 < minDistance2 && minDistance1 < 0.3 && !conRej(iAtMin1)) return plain(iAtMin1, 7);
+        if (minDistance2 < minDistance1 && minDistance2 < 0.3 && !conRej(iAtMin2)) return plain(iAtMin2, 8);
         return none;
     }
     if (context.connected) {
         const auto decide = [&]() -> FrameTypeDecision {
             if (iAtMin1 == iAtMin2) {
-                const double limit = isCritical(iAtMin1) ? 0.35 : 0.4;  // tighter for ACK, BREAK, END, DISC
+                const bool critical = isCritical(iAtMin1);
+                const double limit = critical ? 0.35 : 0.4;  // tighter for ACK, BREAK, END, DISC
                 if (minDistance1 < limit || minDistance2 < limit) {
-                    return good(iAtMin1);
+                    return good(iAtMin1, critical ? 9 : 10);
                 }
                 return none;
             }
             // Adopted fix (2026-10-18): the two minimum distances, not the last
             // candidate's.
             if (minDistance1 < minDistance2 && minDistance1 < 0.3 && !isCritical(iAtMin1)) {
-                return good(iAtMin1);
+                return good(iAtMin1, 11);
             }
             if (minDistance2 < minDistance1 && minDistance2 < 0.3 && !isCritical(iAtMin2)) {
-                return good(iAtMin2);
+                return good(iAtMin2, 12);
             }
             return none;
         };
@@ -649,6 +659,7 @@ int Demodulator::acquireFrameType(const FrameTypeContext& context, double offset
     if (static_cast<std::int64_t>(filtered_.size()) - mfsReadPtr_ < 240 * 10) return -2;
     std::array<std::int32_t, 40> toneMags{};
     if (!demodFrameType4Fsk(mfsReadPtr_, toneMags)) {
+        lastFrameTypeDecision_.reset();
         if (const int q = plot4Fsk(toneMags); q >= 0) lastRcvdFrameQuality_ = q;
         mfsReadPtr_ += 240 * 10;
         return -1;
@@ -656,6 +667,7 @@ int Demodulator::acquireFrameType(const FrameTypeContext& context, double offset
     rmtLeaderMeasureMs_ = vb::cint(
         std::chrono::duration<double, std::milli>(clock_() - startRmtLeaderMeasure_).count());
     const auto decision = minimalDistanceFrameType(toneMags, context);
+    lastFrameTypeDecision_ = decision;
     if (decision.connectedDistance >= 0 && settings_.accumulateStats) {
         stats_.avgDecodeDistance = (stats_.avgDecodeDistance * stats_.decodeDistanceCount + decision.connectedDistance) /
                                    (stats_.decodeDistanceCount + 1);

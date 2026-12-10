@@ -9,6 +9,7 @@
 
 #include "ardop/core/callsign.hpp"
 #include "ardop/core/vb.hpp"
+#include "text.hpp"
 
 namespace ardop::protocol {
 
@@ -238,6 +239,7 @@ void Modem::prepareFrame(std::span<const std::int32_t> samples, std::string_view
     nextPlay_ = now() + std::chrono::milliseconds(delayMs);
     createWaveStream(samples);
     if (samples.size() >= 1000) lastWaveName_ = name;
+    debug("[Main.SendFrame] Send " + std::string(name) + "  delayed " + std::to_string(delayMs) + " ms");
     framePending_ = true;
 }
 
@@ -252,7 +254,10 @@ bool Modem::playSoundStream() {
     }
     soundStreamPlay_ = true;
     playbackDone_ = false;
+    playStarted_ = now();
+    debug("[PlaySoundStream] " + lastWaveName_);
     post(monitor::TransmittedFrame{lastWaveName_});  // lblXmtFrame
+    debug("[Main.PlaySoundStream] set blnSoundStreamPlay to True");
     return true;
 }
 
@@ -272,6 +277,7 @@ void Modem::keyPtt(bool keyed) {
         host_.command(keyed ? "PTT TRUE" : "PTT FALSE");
     else
         tx_.keyRadio(keyed);
+    debug(std::string("[Main.KeyPTT] ").append(text::boolText(keyed)));
     lastPtt_ = keyed;
 }
 
@@ -298,23 +304,37 @@ void Modem::poll() {
     if (arqConnected_) pollArqTimeout();
 
     if (completePlaybackIfStopped()) {
+        if (debugging()) {
+            const auto ms = std::chrono::duration<double, std::milli>(now() - playStarted_).count();
+            debug("[MainPoll] Play stop. Length = " + vbFormatFixed(ms, 0, false) + " ms");  // Format(ms, "#")
+        }
         keyPtt(false);
         post(monitor::TransmittedFrame{});  // clear the transmit and receive labels
         post(monitor::ReceivedFrame{});
         if (getNextFrame()) {
-            if (state_ == ProtocolState::irsToIss)  // randomise BREAK repeats: 1-2 s
+            if (state_ == ProtocolState::irsToIss) {  // randomise BREAK repeats: 1-2 s
                 frameRepeatInterval_ = 1000 + vb::cint(rnd_.uniform() * 1000);
+                debug("[Main.MainPoll2] update RepeatInterval=" + std::to_string(frameRepeatInterval_) + " ms");
+            }
             nextPlay_ = now() + std::chrono::milliseconds(frameRepeatInterval_);
+            debug("[Main.tmrPoll] Frame Pending");
             framePending_ = true;
         } else {
             framePending_ = false;
         }
     } else if (repeating() && framePending_ && !soundIsPlaying() && now() > nextPlay_) {
+        if (debugging()) {
+            const int late = vb::cint(std::chrono::duration<double, std::milli>(now() - nextPlay_).count());
+            debug("[Main.MainPoll4] objProtocol.Repeating=True ProtocolState=" + std::string(displayName(state_)) +
+                  "  blnFramePending=True  next Play in " + std::to_string(late) + " ms");
+        }
         playSoundStream();
         framePending_ = false;
     } else if (state_ == ProtocolState::irsToIss && !soundIsPlaying() && framePending_ && now() > nextPlay_ &&
                receiver_.state() == core::FrameReceiver::State::searchingForLeader) {
         frameRepeatInterval_ = 1000 + vb::cint(rnd_.uniform() * 2000);  // BREAK repeats: 1-3 s
+        debug("[Main.MainPoll1] State=SearchingForLeader send BREAK with repeat = " +
+              std::to_string(frameRepeatInterval_) + " ms");
         playSoundStream();
         framePending_ = false;
     }
@@ -342,6 +362,7 @@ bool Modem::getNextFrame() {
 bool Modem::pollArqTimeout() {
     if (now() - timeoutTrip_ <= std::chrono::seconds(settings_.arqTimeout)) return false;
     if (!timeoutTriggered_) {
+        debug("[ARDOPprotocol.PollARQTimeout] Timeout setting SendTimeout timer to start.");
         enbArqRpt_ = false;
         timeoutTriggered_ = true;  // prevents a retrigger
         sendTimeout_.start(now());
@@ -372,6 +393,8 @@ void Modem::sendTimeoutElapsed() {
             timeoutTriggered_ = false;
             return;
         }
+        debug("ARDOPprotocol.tmrSendTimeout]  ARQ Timeout from ProtocolState: " + std::string(displayName(state_)) +
+              "  Going to DISC state");
         if (core::isValidCallsignSyntax(connection_.localCallsign)) {
             sendFrame(modulate4Fsk(core::encodeIdFrame(connection_.localCallsign, settings_.gridSquare),
                                    connection_.calcLeader),
@@ -397,6 +420,8 @@ void Modem::sendTimeoutElapsed() {
 // tmrIRSPendingTimeout: a connect request to this station was never completed.
 void Modem::irsPendingTimeoutElapsed() {
     irsPendingTimeout_.stop();
+    debug("ARDOPprotocol.tmrIRSPendingTimeout]  ARQ Timeout from ProtocolState: " + std::string(displayName(state_)) +
+          "  Going to DISC state");
     host_.command("DISCONNECTED");
     host_.command(std::string("STATUS ARQ CONNECT REQUEST TIMEOUT FROM PROTOCOL STATE: ").append(displayName(state_))
                       .append(" @ ")
@@ -411,6 +436,7 @@ void Modem::irsPendingTimeoutElapsed() {
 // tmrFinalID: the ID 5 s after a session ends.
 void Modem::finalIdElapsed() {
     finalId_.stop();
+    debug("[ARDOPprotocol.tmrFinalID_Elapsed]  Send Final ID (" + finalIdCallsign_ + ", [" + settings_.gridSquare + "])");
     if (core::isValidCallsignSyntax(finalIdCallsign_)) {
         lastFecIdSent_ = now();
         sendFrame(modulate4Fsk(core::encodeIdFrame(finalIdCallsign_, settings_.gridSquare), 0),

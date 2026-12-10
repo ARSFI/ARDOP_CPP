@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,5 +25,15 @@ inline std::string trim(std::string_view s) {
 }
 
 inline std::vector<std::uint8_t> bytes(std::string_view s) { return {s.begin(), s.end()}; }
+
+/// VB Format(x, "X"): upper-case hexadecimal, no leading zeros.
+inline std::string hex(unsigned value) {
+    char out[16];
+    std::snprintf(out, sizeof out, "%X", value);
+    return out;
+}
+
+/// Boolean.ToString: "True" or "False".
+inline std::string_view boolText(bool b) { return b ? "True" : "False"; }
 
 }  // namespace ardop::protocol::text

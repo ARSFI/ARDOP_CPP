@@ -17,7 +17,9 @@
 
 #include "ardop/audio/paced_port.hpp"
 #include "ardop/audio/wav.hpp"
+#include "ardop/core/version.hpp"
 #include "ardop/protocol/monitor.hpp"
+#include "debug_log.hpp"
 #include "engine.hpp"
 #include "options.hpp"
 #include "radio_setup.hpp"
@@ -585,6 +587,72 @@ TEST_CASE("ardop-tnc: --write-wav records what the TNC hears and each frame it s
     const auto heard = audio::readWav(rx[0]);
     REQUIRE(heard);
     CHECK(heard->samples.size() > 12000);  // a second or more of (silent) capture
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("ardop-tnc: debug log file name and line format, as Logs.WriteDebug writes them") {
+    // 2026-12-10 14:28:39.370 UTC.
+    const auto now = std::chrono::sys_days{std::chrono::year{2026} / 12 / 10} + 14h + 28min + 39s + 370ms;
+    CHECK(std::filesystem::path(tnc::debugLogPath("Logs", now)).filename() == "ARDOP_WinTNC_Debug_20261210.log");
+    CHECK(tnc::formatDebugLine("[Main.KeyPTT] True", now, "ARDOP_CPP 1.0.0") == " 14:28:39.370 [Main.KeyPTT] True\r\n");
+    CHECK(tnc::formatDebugLine("", now, "ARDOP_CPP 1.0.0") == "\r\n[ARDOP_CPP 1.0.0]\r\n");
+    const auto midnight = std::chrono::sys_days{std::chrono::year{2026} / 12 / 11} + 5ms;
+    CHECK(tnc::formatDebugLine("x", midnight, "p") == " 00:00:00.005 x\r\n");
+}
+
+TEST_CASE("ardop-tnc: with DebugLog on, the debug log beside the session log, and DEBUGLOG FALSE stops it") {
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("ardop-tnc-debug-log-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(dir);
+    protocol::TimePoint t = protocol::TimePoint{} + 24h;
+    audio::PacedAudioPort audio{[&] { return t; }};
+    tnc::EngineOptions o;
+    o.tcp = {"127.0.0.1", 0};
+    o.codecStartDelay = 0ms;
+    o.exitWhenHostLeaves = false;
+    o.debugLogDir = dir.string();
+    o.hostSettings.commandTrace = false;
+    tnc::Engine engine(o, audio, [&] { return t; });
+    std::string error;
+    REQUIRE_MESSAGE(engine.start(error), error);
+    ScriptedHost host;
+    REQUIRE(host.cmd.connect(engine.server().commandPort()));
+    REQUIRE(host.data.connect(engine.server().dataPort()));
+    const auto run = [&](const std::function<bool()>& done, std::chrono::milliseconds limit) {
+        for (const auto end = t + limit; t < end; t += 10ms) {
+            engine.service(0ms);
+            host.drain();
+            if (done()) return true;
+        }
+        return false;
+    };
+    REQUIRE(run([&] { return engine.codecRunning(); }, 2s));
+    host.send("MYCALL W1AW");
+    host.send("SENDID");
+    REQUIRE(run([&] { return host.saw("PTT FALSE"); }, 10s));
+    host.send("DEBUGLOG FALSE");
+    REQUIRE(run([&] { return host.saw("DEBUGLOG NOW FALSE"); }, 1s));
+    host.send("SENDID");  // played, but not logged
+    run([] { return false; }, 3s);
+    engine.shutdown();
+
+    std::vector<std::filesystem::path> files;
+    for (const auto& e : std::filesystem::directory_iterator(dir)) files.push_back(e.path());
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].filename().string().starts_with("ARDOP_WinTNC_Debug_"));
+    std::ifstream in(files[0], std::ios::binary);
+    const std::string raw{std::istreambuf_iterator<char>(in), {}};
+    REQUIRE(raw.starts_with("\xEF\xBB\xBF\r\n[ARDOP_CPP " + std::string(ardop::kVersion) + "]\r\n"));
+    const auto count = [&](std::string_view text) {
+        long n = 0;
+        for (auto at = raw.find(text); at != std::string::npos; at = raw.find(text, at + 1)) ++n;
+        return n;
+    };
+    CHECK(count("[Main.StartCodec] Successful start of codec\r\n") == 1);
+    CHECK(count(" [PlaySoundStream] IDFrame_W1AW [") == 1);  // the first ID only
+    CHECK(count(" [Main.KeyPTT] True\r\n") == 1);
+    CHECK(count(" [Main.KeyPTT] False\r\n") == 1);
+    CHECK(count("Closing") == 0);  // DebugLog was off by then
     std::filesystem::remove_all(dir);
 }
 

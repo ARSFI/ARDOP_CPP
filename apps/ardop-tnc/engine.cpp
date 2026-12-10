@@ -36,6 +36,7 @@ Engine::Engine(EngineOptions options, audio::AudioPort& audio, Clock clock, LogS
       audio_(audio),
       clock_(clock ? std::move(clock) : Clock([] { return std::chrono::steady_clock::now(); })),
       log_(std::move(logSink)),
+      debugLog_(options_.debugLogDir, "ARDOP_CPP " + std::string(kVersion)),
       radio_(options_.serialOpener, [this](std::string_view text) { log(text); }),
       server_(options_.tcp, *this),
       link_(server_),
@@ -46,6 +47,14 @@ Engine::Engine(EngineOptions options, audio::AudioPort& audio, Clock clock, LogS
     link_.setTrace([this](std::string_view text) {
         if (options_.hostSettings.commandTrace) log("Command Trace " + std::string(text));
     });
+    if (!options_.debugLogDir.empty()) {
+        using Gate = protocol::Modem::DebugGate;
+        modem_.setDebugLog(
+            [this](Gate gate) {
+                return gate == Gate::commandTrace ? options_.hostSettings.commandTrace : options_.hostSettings.debugLog;
+            },
+            [this](std::string_view text) { debugLog_.write(text, std::chrono::system_clock::now()); });
+    }
     if (!options_.sessionLogDir.empty()) {
         modem_.setSessionStatsSink([dir = options_.sessionLogDir](const protocol::SessionStats& block) {
             appendSessionStats(dir, block, std::chrono::system_clock::now(), kVersion);
@@ -54,6 +63,7 @@ Engine::Engine(EngineOptions options, audio::AudioPort& audio, Clock clock, LogS
 }
 
 bool Engine::start(std::string& error) {
+    debug("");  // Main_Load: the "[<product> <version>]" line that starts a run
     if (!server_.listen(error)) return false;
     log("Host interface on " + options_.tcp.address + " ports " + std::to_string(server_.commandPort()) + "," +
         std::to_string(server_.dataPort()));
@@ -103,7 +113,10 @@ void Engine::restartAfterSetup(bool devicesChanged) {
     // BasicSetupToolStripMenuItem_Click: DialogResult.OK, or more than 5 s
     // since the last sound card sample.
     if (!devicesChanged && clock_() - lastCapture_ <= std::chrono::seconds(5)) return;
-    if (options_.hostSettings.debugLog) log("[BasicSetupDialog] Restarting Codecs");
+    if (options_.hostSettings.debugLog) {
+        log("[BasicSetupDialog] Restarting Codecs");
+        debug("[BasicSetupDialog] Restarting Codecs");
+    }
     std::string fault;
     if (stopCodec(fault)) {
         fault.clear();
@@ -114,6 +127,7 @@ void Engine::restartAfterSetup(bool devicesChanged) {
 }
 
 void Engine::shutdown() {
+    debug("Closing");  // Main_FormClosing
     server_.close();
     std::string fault;
     if (codecRunning_) stopCodec(fault);
@@ -260,8 +274,10 @@ bool Engine::startCodec(std::string& fault) {
     audio_.selectDevices(options_.hostSettings.captureDevice, options_.hostSettings.playbackDevice);
     if (!audio_.start(fault)) {
         log("StartCodec: " + fault);
+        debug("[Main.StartCodec] CODEC Start Failed");
         return false;
     }
+    debug("[Main.StartCodec] Successful start of codec");
     codecRunning_ = true;
     codecStartAt_.reset();
     lastCapture_ = clock_();
@@ -286,6 +302,7 @@ bool Engine::stopCodec(std::string& /*fault*/) {
     rxWav_.close();
     codecRunning_ = false;
     modem_.codecStopped();
+    debug("[Main.StopCodec] = True");
     return true;
 }
 
