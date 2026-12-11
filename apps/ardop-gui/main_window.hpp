@@ -13,6 +13,7 @@
 
 #include "ardop/display/status.hpp"
 #include "canvas_widget.hpp"
+#include "graph_widget.hpp"
 #include "engine_thread.hpp"
 #include "ini_file.hpp"
 
@@ -65,6 +66,8 @@ protected:
 private:
     void buildMenus();
     void setGraphMode(display::GraphMode mode, bool save);
+    /// The waterfall, spectrum or "Graphics Disabled", as the mode selects.
+    void paintGraph();
     void openLogs();
     void sendCwId();
     void refresh();
@@ -91,7 +94,7 @@ private:
     QLabel* transmitted_ = nullptr;
     QLabel* quality_ = nullptr;
     QProgressBar* level_ = nullptr;
-    CanvasWidget* graph_ = nullptr;
+    GraphWidget* graph_ = nullptr;
     CanvasWidget* constellation_ = nullptr;
     QLabel* activity_ = nullptr;
     QPlainTextEdit* log_ = nullptr;

@@ -24,6 +24,18 @@ Add an entry here in the pull request that makes the change, under
   connects and then stalls. The differences from ARDOP_Win's are in
   docs/PORTING.md.
 
+### Changed
+
+- **GUI: a clearer waterfall, and a window that can be made smaller.** The
+  waterfall and spectrum now show twice the frequency detail (5.9 Hz
+  instead of 11.7 Hz) and twice as many lines, drawn at the screen's full
+  resolution instead of in large blocks. The waterfall's colours are a
+  smooth gradient through ARDOP_Win's own, with the noise kept dark, and the
+  spectrum is a smooth trace. The window can be resized, mostly to make it
+  smaller beside other programs; the waterfall and constellation shrink
+  with it, and the size is remembered. A click on the waterfall tunes to
+  the finer column. Nothing sent on the air changes.
+
 ### Fixed
 
 - The ARQ session log's "Remote Reported My Leader" was always 0; it now

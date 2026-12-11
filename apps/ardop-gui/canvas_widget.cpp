@@ -2,8 +2,6 @@
 
 #include <QAccessible>
 #include <QAccessibleWidget>
-#include <QKeyEvent>
-#include <QMouseEvent>
 #include <QPainter>
 #include <algorithm>
 
@@ -27,51 +25,12 @@ CanvasWidget::CanvasWidget(int width, int height, int scale, QWidget* parent)
     }();
     (void)installed;
     image_.fill(Qt::black);
-    setFixedSize(sizeHint());
-}
-
-void CanvasWidget::onColumnClicked(std::function<void(int)> handler, int home) {
-    clicked_ = std::move(handler);
-    home_ = marker_ = home;
-    setFocusPolicy(Qt::StrongFocus);
-}
-
-void CanvasWidget::moveMarker(int column) {
-    marker_ = std::clamp(column, 0, width_ - 1);
-    update();
-    if (moved_) moved_(marker_);
-}
-
-void CanvasWidget::keyPressEvent(QKeyEvent* event) {
-    if (!clicked_) {
-        QWidget::keyPressEvent(event);
-        return;
-    }
-    const int step = (event->modifiers() & Qt::ShiftModifier) ? 10 : 1;
-    switch (event->key()) {
-        case Qt::Key_Left: moveMarker(marker_ - step); break;
-        case Qt::Key_Right: moveMarker(marker_ + step); break;
-        case Qt::Key_Home: moveMarker(home_); break;
-        case Qt::Key_Return:
-        case Qt::Key_Enter:
-        case Qt::Key_Space: clicked_(marker_); break;
-        default: QWidget::keyPressEvent(event); return;
-    }
-    event->accept();
-}
-
-void CanvasWidget::focusInEvent(QFocusEvent* event) {
-    QWidget::focusInEvent(event);
-    update();
-    if (moved_) moved_(marker_);
-}
-
-void CanvasWidget::focusOutEvent(QFocusEvent* event) {
-    QWidget::focusOutEvent(event);
-    update();
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 }
 
 QSize CanvasWidget::sizeHint() const { return {width_ * scale_, height_ * scale_}; }
+
+QSize CanvasWidget::minimumSizeHint() const { return {width_, height_}; }
 
 void CanvasWidget::setCanvas(const display::Canvas& canvas) {
     for (int y = 0; y < height_; ++y) {
@@ -84,35 +43,16 @@ void CanvasWidget::setCanvas(const display::Canvas& canvas) {
     update();
 }
 
-void CanvasWidget::setOverlayText(const QString& text) {
-    overlay_ = text;
-    update();
-}
-
 void CanvasWidget::paintEvent(QPaintEvent*) {
+    // The largest whole number of screen pixels per canvas pixel that fits
+    // (crisp points), centred; at least one point each.
     QPainter p(this);
-    p.drawImage(rect(), image_);  // nearest neighbour: no smoothing hint set
-    if (!overlay_.isEmpty()) {
-        QFont f = p.font();
-        f.setItalic(true);
-        f.setPointSize(12);
-        p.setFont(f);
-        p.setPen(Qt::yellow);
-        p.drawText(rect(), Qt::AlignCenter, overlay_);
-    }
-    if (clicked_ && hasFocus()) {
-        // The keyboard marker, and a frame to show the focus.
-        p.setPen(QPen(Qt::white, 1, Qt::DashLine));
-        const int x = marker_ * scale_ + scale_ / 2;
-        p.drawLine(x, 0, x, height() - 1);
-        p.setPen(QPen(palette().color(QPalette::Highlight), 2));
-        p.drawRect(rect().adjusted(1, 1, -1, -1));
-    }
-}
-
-void CanvasWidget::mousePressEvent(QMouseEvent* event) {
-    if (event->button() != Qt::LeftButton || !clicked_) return;
-    clicked_(static_cast<int>(event->position().x()) / scale_);
+    const qreal dpr = devicePixelRatioF();
+    const int devicePerPixel = std::max(
+        1, static_cast<int>(std::min(width() * dpr / width_, height() * dpr / height_)));
+    const QSizeF size(width_ * devicePerPixel / dpr, height_ * devicePerPixel / dpr);
+    const QRectF target(QPointF((width() - size.width()) / 2, (height() - size.height()) / 2), size);
+    p.drawImage(target, image_);  // nearest neighbour: no smoothing hint set
 }
 
 }  // namespace ardop::gui

@@ -60,8 +60,10 @@ public:
     /// The status-bar item (mnuBusy / ChannelBusyToolStripMenuItem).
     [[nodiscard]] const std::string& activity() const noexcept { return activity_; }
     [[nodiscard]] bool activityVisible() const noexcept { return activityVisible_; }
-    /// The waterfall or spectrum panel (black in `off`).
-    [[nodiscard]] Canvas graph() const;
+    /// The waterfall and spectrum panels (what the mode selects is drawn;
+    /// in `off` neither is updated and the GUI shows "Graphics Disabled").
+    [[nodiscard]] const Waterfall& waterfall() const noexcept { return waterfall_; }
+    [[nodiscard]] const SpectrumTrace& spectrum() const noexcept { return spectrum_; }
     /// The TUNE offset for a click on the panel at column x (see
     /// tuneOffsetForClick).
     [[nodiscard]] std::optional<int> tuneForClick(int x) const noexcept {
@@ -80,7 +82,7 @@ private:
     std::string activity_;
     bool activityVisible_ = false;
     Waterfall waterfall_;
-    SpectrumGraph spectrum_;
+    SpectrumTrace spectrum_;
 };
 
 }  // namespace ardop::display

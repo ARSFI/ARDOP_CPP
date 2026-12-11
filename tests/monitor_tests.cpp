@@ -176,11 +176,13 @@ TEST_CASE("Monitor: spectrum lines from the Modem's capture, with the tuning lin
     a.attach(l.a.modem);
     const auto t = tone(1500, 8000, 1024 * 6);
     for (std::size_t i = 0; i < 6; ++i) l.a.modem.capture(std::span(t).subspan(i * 1024, 1024));
+    // A line every 512 samples once 2048 have arrived: 6144 samples, 9 lines.
     const auto lines = a.all<mon::Spectrum>();
-    REQUIRE(lines.size() == 6);
+    REQUIRE(lines.size() == 9);
     const auto& line = lines.back();
-    CHECK(std::ranges::max_element(line.power) - line.power.begin() == 103);  // 1500 Hz
-    // +-(250 + 100) Hz / 11.719 = 30 bins either side of 1500 Hz.
+    REQUIRE(line.power.size() == mon::Spectrum::kBins);
+    CHECK(std::ranges::max_element(line.power) - line.power.begin() == mon::Spectrum::kCentreBin);  // 1500 Hz
+    // +-(250 + 100) Hz / 11.719 = 30 busy detector bins either side of 1500 Hz.
     CHECK(line.tuningLow == 73);
     CHECK(line.tuningHigh == 133);
     CHECK(line.lines != mon::Spectrum::TuningLines::detectionOff);
@@ -193,6 +195,31 @@ TEST_CASE("Monitor: spectrum lines from the Modem's capture, with the tuning lin
     l.a.modem.settings().busyDet = 5;
     l.a.modem.capture(std::span(t).first(1024));
     CHECK(a.all<mon::Spectrum>().back().lines == mon::Spectrum::TuningLines::busy);  // any state but DISC
+}
+
+TEST_CASE("Monitor: the display's FFT, a line every 512 samples of the latest 2048") {
+    mon::SpectrumAnalyser fft;
+    std::vector<std::vector<float>> lines;
+    const auto keep = [&](std::vector<float> p) { lines.push_back(std::move(p)); };
+    const double hz = 1500 + 10 * mon::Spectrum::kBinHz;  // ten columns above the centre
+    const auto t = tone(hz, 8000, 2048 + 512 + 1536);
+    fft.feed(std::span(t).first(2047), keep);
+    CHECK(lines.empty());
+    fft.feed(std::span(t).subspan(2047, 1), keep);  // 2048: the first line
+    CHECK(lines.size() == 1);
+    fft.feed(std::span(t).subspan(2048, 511), keep);
+    CHECK(lines.size() == 1);
+    fft.feed(std::span(t).subspan(2559, 1), keep);
+    CHECK(lines.size() == 2);
+    fft.feed(std::span(t).subspan(2560), keep);  // several lines from one block
+    REQUIRE(lines.size() == 5);
+    for (const auto& p : lines) {
+        REQUIRE(p.size() == mon::Spectrum::kBins);
+        const auto peak = std::ranges::max_element(p) - p.begin();
+        CHECK(peak == mon::Spectrum::kCentreBin + 10);
+        // The Hann window keeps a steady tone's power within a few columns.
+        CHECK(p[static_cast<std::size_t>(peak + 4)] < 1e-4f * p[static_cast<std::size_t>(peak)]);
+    }
 }
 
 TEST_CASE("Monitor: BUSYDET 0 shows Busy Det Disabled with each BUSY FALSE") {

@@ -151,7 +151,7 @@ with `xcrun notarytool store-credentials "<profile>" --team-id 646DQ8SSBX`.
 | `src/host` | Host command interpreter and TCP interface |
 | `src/audio` | `AudioPort` interface, the 12 kHz resampler, and sound cards on miniaudio |
 | `src/rig` | Serial ports, and PTT on their RTS/DTR lines |
-| `src/display` | The GUI's graphics and status (waterfall, spectrum, constellation, label rules) as plain canvases and text, without Qt |
+| `src/display` | The GUI's graphics and status (waterfall, spectrum, constellation, label rules) as plain images, traces and text, without Qt |
 | `apps/ardop-tnc` | Headless TNC, and the engine, settings and INI code the GUI shares |
 | `apps/ardop-gui` | Qt 6 GUI: ARDOP_Win's window over the same engine as ardop-tnc |
 | `apps/ardop-win-launcher` | `ARDOP_Win.exe` for a Winlink Express install: starts ardop-cpp with that install's INI and logs (Windows) |

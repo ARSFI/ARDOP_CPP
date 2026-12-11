@@ -80,17 +80,6 @@ void StatusDisplay::setGraphMode(GraphMode mode) {
     spectrum_.clear();
 }
 
-Canvas StatusDisplay::graph() const {
-    switch (mode_) {
-        case GraphMode::waterfall: return waterfall_.image();
-        case GraphMode::spectrum: return spectrum_.image();
-        case GraphMode::off: break;
-    }
-    Canvas blank(kGraphWidth, kGraphHeight);
-    blank.fill(Colour::black);  // the GUI writes "Graphics Disabled" on it
-    return blank;
-}
-
 std::string_view StatusDisplay::receivedFrameStatus() const noexcept {
     if (received_.text.empty()) return {};
     switch (received_.background) {
