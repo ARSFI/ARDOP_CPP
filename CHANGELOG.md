@@ -11,6 +11,10 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+## 1.0.0-beta.4 (2026-12-11)
+
+No change to frames, timing or modes since beta.3.
+
 ### Added
 
 - **ARDOP_Win's debug log.** With "Enable TNC debug logging" on in Setup
