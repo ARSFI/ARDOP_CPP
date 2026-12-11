@@ -10,6 +10,27 @@ the beta is for.
 This is beta software. Watch your transmitter the first few times, and
 keep your usual TNC at hand.
 
+## New in beta 4
+
+No change to frames, timing or modes since beta 3.
+
+- **ARDOP_Win's debug log.** The TNC now writes
+  `ARDOP_WinTNC_Debug_<date>.log` in its `Logs` folder, as ARDOP_Win does:
+  every frame heard and sent, PTT, and each ARQ decision, with millisecond
+  times. It is on by default (**Enable TNC debug logging** in **File >
+  Virtual TNC Setup**); the headless `ardop-tnc` writes it beside its
+  `--log` file. **Please send it with any report of a session that
+  connects and then stalls.** See [Reporting a problem](#reporting-a-problem).
+- **A clearer waterfall, and a window that can be made smaller.** The
+  waterfall and spectrum show twice the frequency detail, drawn at your
+  screen's full resolution in smooth colours instead of large blocks, and
+  the spectrum is a smooth trace. Drag the window's edge to make it smaller
+  beside your other programs; the size is remembered. A click on the
+  waterfall tunes in finer steps. Nothing sent on the air changes.
+- **The ARQ session statistics log:** "Remote Reported My Leader" was
+  always 0. It now shows what the other station reported, as ARDOP_Win
+  does.
+
 ## New in beta 3
 
 No change to frames, timing or modes since beta 2.
@@ -224,6 +245,8 @@ one, with the reason.
 - A `PINGACK` is always reported to the host. ARDOP_Win's 5 s window
   depended on your time zone.
 - With no bandwidth saved, ARQ sessions use 2000MAX, not 500MAX.
+- The waterfall and spectrum are finer and smoother than ARDOP_Win's, and
+  the window can be resized. Only the display differs.
 - The ARQ session statistics log names ARDOP_CPP and its version, and
   always writes dates as `2026-12-08`, whatever the computer's date
   format.
@@ -247,6 +270,9 @@ Please include:
      `ARDOP_TNC_<date>.log`, one per UTC day, in the `Logs` folder beside
      the settings.
    - Headless: run with `--log <file>`.
+   - **The debug log**, `ARDOP_WinTNC_Debug_<date>.log` in the same
+     folder (headless: beside the `--log` file). It shows every frame and
+     ARQ decision, so it matters most for a session that stalls or fails.
 5. **For a decoding or timing problem, a recording.**
    - Run `ardop-tnc` with `--write-wav <folder>`. It saves what the TNC
      hears (`rx-*.wav`) and each frame it sends (`tx-*.wav`).
