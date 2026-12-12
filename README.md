@@ -166,3 +166,9 @@ with `xcrun notarytool store-credentials "<profile>" --team-id 646DQ8SSBX`.
 | `packaging` | Icons, the macOS `Info.plist` and entitlements, the Linux desktop file and systemd unit |
 | `scripts` | Local CI (`scripts/ci`), packaging (signing, AppImage, SBOM), release (draft release, notarization) and the Winlink Express switch for Windows |
 | `docs` | [PORTING.md](docs/PORTING.md) (porting log and every deviation), [VECTORS.md](docs/VECTORS.md) (vector format), [INTEROP.md](docs/INTEROP.md) (interop results), [BETA.md](docs/BETA.md) (notes for testers) |
+
+## Licence
+
+MIT ([LICENSE.md](LICENSE.md)). Third-party code and libraries keep their own
+licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The GUI uses Qt
+under the LGPLv3.

@@ -126,6 +126,18 @@ elseif(APPLE OR WIN32)
             file(REMOVE ${vkb})
         endif()
     ]] COMPONENT gui)
+    if(WIN32)
+        # windeployqt also copies DLLs this QPainter-only program does not
+        # need and whose notices the package does not carry: Mesa's software
+        # OpenGL, Microsoft's D3D and DXC shader compilers, Windows' own ICU
+        # forwarder, and the MSVC redistributable installer (the runtime
+        # DLLs are already app-local, cmake/ArdopPackaging.cmake).
+        install(CODE [[
+            foreach(dll IN ITEMS opengl32sw.dll d3dcompiler_47.dll dxcompiler.dll dxil.dll icuuc.dll vc_redist.x64.exe)
+                file(REMOVE "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/${dll}")
+            endforeach()
+        ]] COMPONENT gui)
+    endif()
     if(APPLE AND ARDOP_MACOS_SIGN_IDENTITY)
         # Deployment rewrites the binaries' library paths, which voids the
         # linker's signatures.  Sign the bundle with the Developer ID, the

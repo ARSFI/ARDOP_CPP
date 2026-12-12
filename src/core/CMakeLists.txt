@@ -1,5 +1,5 @@
 # ardop_core - DSP and framing (upstream: DemodulateDecode12K.vb,
-# EncodeModulate.vb, FrameInfo.vb, ReedSoloman8.vb, FFT.vb, Globals.vb).
+# EncodeModulate.vb, FrameInfo.vb, ReedSoloman8.vb, FFTOoura.vb, Globals.vb).
 # Pure and deterministic: no I/O, no threads, no allocation in per-sample paths.
 
 add_library(ardop_core
@@ -10,6 +10,7 @@ add_library(ardop_core
     demodulator_psk.cpp
     frame_receiver.cpp
     busy_detector.cpp
+    fft_ooura.cpp
     frame_decoder.cpp
     frame_encoder.cpp
     frame_info.cpp

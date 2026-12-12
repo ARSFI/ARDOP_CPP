@@ -1,6 +1,5 @@
-// The channel busy detector of ARDOP_Win 1.0.2.9: FFT.FourierTransform,
-// BusyDetector.BusyDetect3/ClearBusy and the DSP half of
-// Main.UpdateBusyDetector.  The DISC-only BUSY TRUE/FALSE host messages are
+// The channel busy detector of ARDOP_Win 1.0.2.9: BusyDetector.BusyDetect3/
+// ClearBusy and the DSP half of Main.UpdateBusyDetector.  The DISC-only BUSY TRUE/FALSE host messages are
 // the protocol's (it calls BusySpectrum and BusyDetector from its capture
 // handler).
 //
@@ -16,13 +15,6 @@
 #include <span>
 
 namespace ardop::core {
-
-/// FFT.FourierTransform: radix-2 decimation in time with upstream's twiddle
-/// recurrence (so the rounding matches).  `n` must be a power of two >= 2
-/// and every span at least n long; otherwise the outputs are untouched, as
-/// upstream logs and returns.  The inverse transform divides by n.
-void fourierTransform(int n, std::span<const double> realIn, std::span<const double> imagIn,
-                      std::span<double> realOut, std::span<double> imagOut, bool inverse = false) noexcept;
 
 /// UpdateBusyDetector's spectrum: 1024 samples in, the power of FFT bins
 /// 25 .. 231 (about 293 to 2707 Hz, 11.72 Hz apart) out.

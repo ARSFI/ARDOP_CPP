@@ -46,6 +46,17 @@ platforms="macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz Linux-x86_64.
 optional="Linux-aarch64.tar.gz"
 files=()
 rows=""
+# The sources of the LGPL libraries (scripts/ci/release-sources.sh): a
+# release without them is not drafted.
+sources=ardop-cpp-$version-sources.tar
+[[ -f $dir/$sources ]] || fail "$dir/$sources is missing"
+[[ -f $dir/$sources.sha256 ]] || fail "$dir/$sources.sha256 is missing"
+read -r expected named < <(tr -d '\r' < "$dir/$sources.sha256") || true
+[[ ${named:-} == "$sources" ]] || fail "$sources.sha256 names ${named:-nothing}, not $sources"
+[[ $(sha256 "$dir/$sources") == "${expected:-}" ]] || fail "$sources does not match $sources.sha256"
+files+=("$dir/$sources" "$dir/$sources.sha256")
+rows+="| \`$sources\` | \`$expected\` |"$'\n'
+
 for platform in $platforms $optional; do
     package=ardop-cpp-$version-$platform
     if [[ " $optional " == *" $platform "* && ! -f $dir/$package ]]; then continue; fi
@@ -84,6 +95,8 @@ trap 'rm -f "$notes"' EXIT
         echo "These packages are not signed yet, so macOS and Windows warn before opening them."
     fi
     echo 'Each has its SBOM (CycloneDX 1.6, `.cdx.json`) beside it, listing every file it holds.'
+    echo
+    echo "\`$sources\` is the source of Qt and of the LGPL libraries in the packages."
     echo
     echo "| Package | SHA-256 |"
     echo "|---|---|"
