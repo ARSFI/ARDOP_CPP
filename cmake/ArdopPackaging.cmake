@@ -42,8 +42,11 @@ if(ARDOP_BUILD_GUI AND (APPLE OR WIN32))
         DESTINATION "${ARDOP_DOC_DIR}/licenses"
         COMPONENT docs)
 elseif(ARDOP_BUILD_GUI)
-    # Linux: the Qt libraries are in the AppImage, not the tar.gz.
+    # Linux: the Qt libraries are in the AppImage, not the tar.gz; with them
+    # go Qt's ICU and Ubuntu's libraries, several under the LGPLv2.1.
     install(FILES
+            "${PROJECT_SOURCE_DIR}/docs/licenses/ICU.txt"
+            "${PROJECT_SOURCE_DIR}/docs/licenses/LGPL-2.1.txt"
             "${PROJECT_SOURCE_DIR}/docs/licenses/LGPL-3.0.txt"
             "${PROJECT_SOURCE_DIR}/docs/licenses/GPL-3.0.txt"
         DESTINATION "${ARDOP_DOC_DIR}/licenses"

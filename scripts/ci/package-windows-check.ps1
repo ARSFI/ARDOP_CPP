@@ -47,6 +47,8 @@ $expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0
 Check 'the ZIP matches its .sha256' ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -eq $expected)
 Expand-Archive $zip -DestinationPath "$Logs\unpacked"
 $top = (Get-ChildItem "$Logs\unpacked" -Directory)[0].FullName
+$unwanted = 'opengl32sw.dll', 'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll', 'icuuc.dll', 'vc_redist.x64.exe'
+Check 'no unneeded third-party binaries' (-not ($unwanted | Where-Object { Test-Path "$top\bin\$_" }))
 Check 'notices and licence texts' ((Test-Path "$top\licenses\Qt-third-party.md") -and (Test-Path "$top\licenses\LGPL-3.0.txt") -and (Test-Path "$top\licenses\qt-sbom\qtbase-*.spdx"))
 "   " + (& "$top\bin\ardop-tnc.exe" --version 2>&1 | Select-Object -First 1)
 Check 'ardop-tnc.exe runs' ($LASTEXITCODE -eq 0)

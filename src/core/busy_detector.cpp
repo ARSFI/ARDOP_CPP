@@ -1,36 +1,18 @@
-// Port of FFT.FourierTransform, BusyDetector.vb (BusyDetect3, SortSignals2,
-// ClearBusy) and the DSP of Main.UpdateBusyDetector (ARDOP_Win 1.0.2.9).
-//
-// FFT.vb's FourierTransform is Murphy McCauley's VB FFT Release 2-B (1999),
-// based on Don Cross's fourier.pas, adapted in ARDOP by Rick Muething, KN6KB
-// (credited in THIRD_PARTY_NOTICES.md, as ARDOP_Win's Acknowledgments do).
+// Port of BusyDetector.vb (BusyDetect3, SortSignals2, ClearBusy) and the
+// DSP of Main.UpdateBusyDetector (ARDOP_Win 1.0.2.9).  The FFT is
+// fft_ooura.cpp in place of upstream's FFT.vb (docs/PORTING.md).
 
 #include "ardop/core/busy_detector.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <vector>
 
+#include "ardop/core/fft_ooura.hpp"
 #include "ardop/core/vb.hpp"
 
 namespace ardop::core {
 namespace {
-
-int bitsNeeded(int powerOfTwo) noexcept {  // NumberOfBitsNeeded
-    for (int i = 0; i <= 16; ++i)
-        if ((powerOfTwo & (1 << i)) != 0) return i;
-    return 0;
-}
-
-int reverseBits(int index, int numBits) noexcept {
-    int rev = 0;
-    for (int i = 0; i < numBits; ++i) {
-        rev = (rev * 2) | (index & 1);
-        index /= 2;
-    }
-    return rev;
-}
 
 // SortSignals2: the mean of the `numBins` strongest bins in [start, stop] and
 // of the rest.  Upstream divides the rest by (stop - start - numBins - 1),
@@ -52,49 +34,6 @@ void sortSignals(std::span<const double> mags, int start, int stop, int numBins,
 }
 
 }  // namespace
-
-void fourierTransform(int n, std::span<const double> realIn, std::span<const double> imagIn,
-                      std::span<double> realOut, std::span<double> imagOut, bool inverse) noexcept {
-    if (n < 2 || (n & (n - 1)) != 0) return;  // upstream logs "not a positive integer power of two"
-    const auto size = static_cast<std::size_t>(n);
-    if (realIn.size() < size || imagIn.size() < size || realOut.size() < size || imagOut.size() < size) return;
-    const double angleNumerator = inverse ? -2.0 * std::numbers::pi : 2.0 * std::numbers::pi;
-    const int numBits = bitsNeeded(n);
-    for (int i = 0; i < n; ++i) {
-        const auto j = static_cast<std::size_t>(reverseBits(i, numBits));
-        realOut[j] = realIn[static_cast<std::size_t>(i)];
-        imagOut[j] = imagIn[static_cast<std::size_t>(i)];
-    }
-    int blockEnd = 1;
-    for (int blockSize = 2; blockSize <= n; blockSize *= 2) {
-        const double deltaAngle = angleNumerator / blockSize;
-        double alpha = std::sin(0.5 * deltaAngle);
-        alpha = 2.0 * alpha * alpha;
-        const double beta = std::sin(deltaAngle);
-        for (int i = 0; i < n; i += blockSize) {
-            double ar = 1.0, ai = 0.0;
-            for (int m = 0, j = i; m < blockEnd; ++m, ++j) {
-                const auto uj = static_cast<std::size_t>(j);
-                const auto uk = static_cast<std::size_t>(j + blockEnd);
-                const double tr = ar * realOut[uk] - ai * imagOut[uk];
-                const double ti = ai * realOut[uk] + ar * imagOut[uk];
-                realOut[uk] = realOut[uj] - tr;
-                imagOut[uk] = imagOut[uj] - ti;
-                realOut[uj] = realOut[uj] + tr;
-                imagOut[uj] = imagOut[uj] + ti;
-                const double deltaAr = alpha * ar + beta * ai;
-                ai = ai - (alpha * ai - beta * ar);
-                ar = ar - deltaAr;
-            }
-        }
-        blockEnd = blockSize;
-    }
-    if (inverse)
-        for (std::size_t i = 0; i < size; ++i) {
-            realOut[i] = realOut[i] / n;
-            imagOut[i] = imagOut[i] / n;
-        }
-}
 
 std::optional<BusySpectrum::Bins> BusySpectrum::feed(std::span<const std::int16_t> samples) {
     for (const auto s : samples) {

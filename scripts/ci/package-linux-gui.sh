@@ -117,6 +117,10 @@ echo "   icon: $(file -bL "$app/.DirIcon" | cut -d, -f1-2); $(grep -h '^Icon=' "
 echo "   ardop-gui needs glibc up to $(objdump -T "$app/usr/bin/ardop-gui" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
 "$python" "$here/check-sbom.py" --strict "$image.cdx.json" "$app"
 
+step "sources of the LGPL libraries (a release offers them beside the packages)"
+sources=${name%-Linux-*}-sources.tar
+"$here/release-sources.sh" "$app" "$("$qt/bin/qmake" -query QT_VERSION)" "$packages/$sources"
+
 step "the AppImage starts under xvfb"
 : > "$work/appimage.ini"
 APPIMAGE_EXTRACT_AND_RUN=1 ARDOP_GUI_SNAPSHOT="$logs/package-Linux-AppImage.png:4" \
@@ -158,5 +162,6 @@ sys.exit(0 if "DISPLAY 7102.500" in replies else "   expected DISPLAY 7102.500")
 PY
 wait "$gui" || true
 
-cp "$tarball" "$tarball.sha256" "$tarball.cdx.json" "$image" "$image.sha256" "$image.cdx.json" "$out/"
+cp "$tarball" "$tarball.sha256" "$tarball.cdx.json" "$image" "$image.sha256" "$image.cdx.json" \
+    "$packages/$sources" "$packages/$sources.sha256" "$out/"
 step "wrote $out/$(basename "$tarball") and $name (each with .sha256, .cdx.json)"

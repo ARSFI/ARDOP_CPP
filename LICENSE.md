@@ -1,7 +1,6 @@
 MIT License
 
-Copyright (c) 2014-2026 Amateur Radio Safety Foundation, Inc. (ARSFI) and the
-ARDOP contributors, including Rick Muething, KN6KB, and Phil Sherrod
+Copyright (c) 2014-2026 Amateur Radio Safety Foundation, Inc. (ARSFI), Rick Muething (KN6KB), Phil Sherrod and the ARDOP contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

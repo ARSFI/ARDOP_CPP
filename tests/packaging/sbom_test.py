@@ -48,7 +48,7 @@ def manifest(qt: str = "6.10.2") -> dict:
             "url": "https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz",
             "sha256": "838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600",
         }, {
-            "name": "VB FFT", "version": "2-B", "description": "fft", "purl": "pkg:generic/mccauley/vb-fft@2-B",
+            "name": "Ooura FFT", "version": "2001", "description": "fft", "purl": "pkg:generic/ooura/fft4g@2001",
         }],
     }
 
@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("  miniaudio, MIT-0, with its source archive's hash",
           libs["miniaudio"]["licenses"] == [{"license": {"id": "MIT-0"}}]
           and libs["miniaudio"]["externalReferences"][0]["hashes"][0]["content"].startswith("838ba55a"))
-    check("  a source with no known licence has no licences entry", "licenses" not in libs["VB FFT"])
+    check("  a source with no known licence has no licences entry", "licenses" not in libs["Ooura FFT"])
     deps = {d["ref"]: d["dependsOn"] for d in bom["dependencies"]}
     check("  ardop-cpp depends on each library and Qt module",
           sorted(deps[app["bom-ref"]]) == sorted(c["bom-ref"] for t in ("library", "framework") for c in by_type[t]))

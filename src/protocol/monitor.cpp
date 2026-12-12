@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <numbers>
 
+#include "ardop/core/fft_ooura.hpp"
 #include "ardop/core/vb.hpp"
 
 namespace ardop::protocol::monitor {

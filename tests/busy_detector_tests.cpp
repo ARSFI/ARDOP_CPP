@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ardop/channel/channel.hpp"
+#include "ardop/core/fft_ooura.hpp"
 #include "ardop/core/busy_detector.hpp"
 #include "support/json.hpp"
 #include "support/wav.hpp"

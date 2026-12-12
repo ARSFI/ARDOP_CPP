@@ -60,6 +60,9 @@ packages() {
         echo "$(sha256 "$work/dist/ardop-cpp-$1-$p")  ardop-cpp-$1-$p" > "$work/dist/ardop-cpp-$1-$p.sha256"
         echo '{"bomFormat": "CycloneDX"}' > "$work/dist/ardop-cpp-$1-$p.cdx.json"
     done
+    p=ardop-cpp-$1-sources.tar
+    echo "$1 sources" > "$work/dist/$p"
+    echo "$(sha256 "$work/dist/$p")  $p" > "$work/dist/$p.sha256"
 }
 
 run() {  # run <tag>: the script's exit status in $status, its output in $out
@@ -70,15 +73,15 @@ run() {  # run <tag>: the script's exit status in $status, its output in $out
 logged() { grep -q -e "$1" "$FAKE_GH_LOG" 2> /dev/null; }
 count() { grep -c -e "$1" "$FAKE_GH_LOG" 2> /dev/null || true; }
 
-# A beta: a new draft pre-release with all twelve files and the notes.
+# A beta: a new draft pre-release with all fourteen files and the notes.
 packages 1.0.0-beta.1
 FAKE_GH_VIEW=none run v1.0.0-beta.1
 check "a beta tag creates the draft" test "$status" -eq 0
 check "  as a draft pre-release with its title" logged \
     '^gh release create v1.0.0-beta.1 --draft --verify-tag --prerelease --title ARDOP_CPP 1.0.0-beta.1 --notes-file '
-check "  with the four packages, their sums and SBOMs" test \
+check "  with the four packages, their sums and SBOMs, and the sources" test \
     "$(grep -o 'ardop-cpp-1.0.0-beta.1-[A-Za-z0-9_.-]*' "$FAKE_GH_LOG" | LC_ALL=C sort | tr '\n' ' ')" = \
-    "ardop-cpp-1.0.0-beta.1-Linux-x86_64.AppImage ardop-cpp-1.0.0-beta.1-Linux-x86_64.AppImage.cdx.json ardop-cpp-1.0.0-beta.1-Linux-x86_64.AppImage.sha256 ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz.cdx.json ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz.sha256 ardop-cpp-1.0.0-beta.1-Windows-x64.zip ardop-cpp-1.0.0-beta.1-Windows-x64.zip.cdx.json ardop-cpp-1.0.0-beta.1-Windows-x64.zip.sha256 ardop-cpp-1.0.0-beta.1-macOS-universal.dmg ardop-cpp-1.0.0-beta.1-macOS-universal.dmg.cdx.json ardop-cpp-1.0.0-beta.1-macOS-universal.dmg.sha256 "
+    "ardop-cpp-1.0.0-beta.1-Linux-x86_64.AppImage ardop-cpp-1.0.0-beta.1-Linux-x86_64.AppImage.cdx.json ardop-cpp-1.0.0-beta.1-Linux-x86_64.AppImage.sha256 ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz.cdx.json ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz.sha256 ardop-cpp-1.0.0-beta.1-Windows-x64.zip ardop-cpp-1.0.0-beta.1-Windows-x64.zip.cdx.json ardop-cpp-1.0.0-beta.1-Windows-x64.zip.sha256 ardop-cpp-1.0.0-beta.1-macOS-universal.dmg ardop-cpp-1.0.0-beta.1-macOS-universal.dmg.cdx.json ardop-cpp-1.0.0-beta.1-macOS-universal.dmg.sha256 ardop-cpp-1.0.0-beta.1-sources.tar ardop-cpp-1.0.0-beta.1-sources.tar.sha256 "
 check "  notes mention the SBOMs" grep -q "SBOM (CycloneDX 1.6" "$FAKE_GH_LOG.notes"
 check "  notes say what it is" grep -q '^ARDOP_CPP 1.0.0-beta.1: ARDOP 1, parity with ARDOP_Win 1.0.2.9.$' "$FAKE_GH_LOG.notes"
 check "  notes list each package's SHA-256" grep -q \
@@ -125,7 +128,7 @@ check "  notes name the CI run" grep -q \
 packages 1.0.0-beta.1
 FAKE_GH_VIEW=draft run v1.0.0-beta.1
 check "a re-run updates the existing draft" test "$status" -eq 0
-check "  replacing its twelve files" logged '^gh release upload v1.0.0-beta.1 --clobber .*\.dmg .*\.dmg\.sha256 .*\.dmg\.cdx\.json .*\.zip .*\.zip\.sha256 .*\.zip\.cdx\.json .*\.tar\.gz .*\.tar\.gz\.sha256 .*\.tar\.gz\.cdx\.json .*\.AppImage .*\.AppImage\.sha256 .*\.AppImage\.cdx\.json$'
+check "  replacing its fourteen files" logged '^gh release upload v1.0.0-beta.1 --clobber .*-sources\.tar .*-sources\.tar\.sha256 .*\.dmg .*\.dmg\.sha256 .*\.dmg\.cdx\.json .*\.zip .*\.zip\.sha256 .*\.zip\.cdx\.json .*\.tar\.gz .*\.tar\.gz\.sha256 .*\.tar\.gz\.cdx\.json .*\.AppImage .*\.AppImage\.sha256 .*\.AppImage\.cdx\.json$'
 check "  and its notes" logged '^gh release edit v1.0.0-beta.1 --notes-file '
 check "  without creating another" test "$(count 'release create')" -eq 0
 
@@ -166,6 +169,12 @@ rm "$work/dist/ardop-cpp-1.0.0-beta.1-Windows-x64.zip.cdx.json"
 FAKE_GH_VIEW=none run v1.0.0-beta.1
 check "a missing SBOM stops it" test "$status" -eq 1
 check "  naming it" grep -q 'ardop-cpp-1.0.0-beta.1-Windows-x64.zip.cdx.json (the SBOM) is missing' <<< "$out"
+check "  before gh is run" test ! -e "$FAKE_GH_LOG"
+
+packages 1.0.0-beta.1
+rm "$work/dist/ardop-cpp-1.0.0-beta.1-sources.tar"
+FAKE_GH_VIEW=none run v1.0.0-beta.1
+check "missing sources stop it" test "$status" -eq 1
 check "  before gh is run" test ! -e "$FAKE_GH_LOG"
 
 packages 1.0.0-beta.1

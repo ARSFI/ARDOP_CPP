@@ -12,9 +12,11 @@ the GUI app.
 |---|---|---|---|
 | ARDOP / ARDOP_Win protocol and algorithms | everything | MIT (this repository); Copyright 2014-2026 ARSFI and the ARDOP contributors, including Rick Muething, KN6KB | Ported from ARSFI/ARDOP `bc11cb3` |
 | Reed-Solomon coder (Simon Rockliff, 1989/1991) | core (`src/core/reed_solomon.cpp`) | Rockliff permission notice (below) | In use |
-| FFT (Murphy McCauley, VB FFT Release 2-B, 1999, based on Don Cross's `fourier.pas`; adapted in ARDOP_Win by Rick Muething, KN6KB) | core (`src/core/busy_detector.cpp`, the busy detector's `FourierTransform`) | Credited as ARDOP_Win credits it (below) | In use |
+| Real FFT (Takuya Ooura, General Purpose FFT Package `fft4g.c`, 1996-2001; ported to VB.NET in ARDOP_Win's `FFTOoura.vb`) | core (`src/core/fft_ooura.cpp`: the busy detector, the waterfall) | Ooura's notice (below) | In use |
 | miniaudio 0.11.26 (David Reid) | audio | Public domain (Unlicense) or MIT-0, at our choice: MIT-0 | In use (`cmake/ArdopMiniaudio.cmake`, pinned by SHA-256) |
 | Qt 6 (Core, Gui, Widgets, and what `macdeployqt`/`windeployqt` deploy with them) | ardop-gui | LGPLv3, linked dynamically; the third-party code inside Qt keeps its own licences (below) | Shipped in the macOS and Windows packages |
+| ICU 73 (Unicode, Inc.), as Qt distributes it | the Linux AppImage | Unicode licence (`licenses/ICU.txt`) | Shipped in the AppImage |
+| Libraries from Ubuntu 24.04 (below) | the Linux AppImage | Each its own; several LGPL-2.1 | Shipped in the AppImage |
 | Microsoft Visual C++ runtime | the Windows package (DLLs beside the programs) | Redistributable under the Visual Studio licence's distributable-code terms | Shipped in the Windows package |
 | doctest 2.4.12 | tests only, not shipped | MIT | In use |
 | ardopcf test captures | tests only, not shipped | MIT (ardopcf: Rick Muething, John Wiseman, Peter LaRue) | In use |
@@ -31,14 +33,15 @@ ARDOP_Win's `ReedSoloman8.vb` retains this notice, and so must the port:
 > during use.
 > Simon Rockliff, 26th June 1991
 
-## FFT (Murphy McCauley, after Don Cross)
+## Real FFT (Takuya Ooura)
 
-ARDOP_Win's busy detector uses `FFT.vb`, "VB FFT Release 2-B" by Murphy
-McCauley (10/01/99), "very, very heavily based on Don Cross's fourier.pas",
-adapted by Rick Muething, KN6KB. The port's `fourierTransform`
-(`src/core/busy_detector.cpp`) reproduces that routine so that the busy
-detector decides exactly as ARDOP_Win's does. ARDOP_Win's Acknowledgments
-credit it as above, and so does the port.
+ARDOP_Win 1.9's `FFTOoura.vb` is a VB.NET port of `rdft()` and its helpers
+from Takuya Ooura's General Purpose FFT Package (`fft4g.c`); the port's
+`src/core/fft_ooura.cpp` translates that port. The original notice, which
+upstream retains, is retained here:
+
+> Copyright(C) 1996-2001 Takuya OOURA
+> You may use, copy, modify this code for any purpose and without fee.
 
 ## Qt (LGPLv3)
 
@@ -55,7 +58,8 @@ package.
   `--appimage-extract` unpacks) can be replaced with a compatible build of
   the same Qt version.
 - The source of the Qt version shipped (File > About names it; the CI
-  packages use Qt 6.10.2) is at
+  packages use Qt 6.10.2) is in the `ardop-cpp-<version>-sources.tar` file
+  of the same release, and at
   <https://download.qt.io/official_releases/qt/> and
   <https://code.qt.io/>.
 - The ARDOP code itself is under the MIT licence (`LICENSE.md`); the
@@ -70,3 +74,19 @@ package.
   fails if a module that open-source Qt offers only under the GPL is
   deployed (`cmake/ArdopCheckQtModules.cmake`).
 
+## Libraries in the Linux AppImage
+
+Besides Qt and ICU, `usr/lib` in the AppImage holds unmodified libraries
+from Ubuntu 24.04 that not every desktop has, among them GLib, libsystemd,
+libgcrypt and util-linux's libmount and libblkid (LGPL-2.1 or later), and
+D-Bus, Kerberos, the XCB libraries, libxkbcommon, libpng, PCRE2, Brotli,
+zstd and XZ.
+
+- Each library's copyright and licence are in
+  `usr/share/doc/<package>/copyright` in the AppImage, which
+  `--appimage-extract` unpacks. The LGPL-2.1 text is in
+  `licenses/LGPL-2.1.txt` beside this file's licence texts.
+- Their source, as Ubuntu source packages of the exact versions shipped, is
+  in the `ardop-cpp-<version>-sources.tar` file of the same release.
+- They are linked dynamically: any of them can be replaced in the unpacked
+  AppImage with a compatible build.

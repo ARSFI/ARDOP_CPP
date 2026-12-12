@@ -257,6 +257,8 @@ jobs:
               7z x -ounpacked packages/ardop-cpp-*.zip > /dev/null
               root=$(echo unpacked/ardop-cpp-*)
               ls "$root/licenses/Qt-third-party.md" "$root/licenses/LGPL-3.0.txt" "$root"/licenses/qt-sbom/qtbase-*.spdx
+              for dll in opengl32sw d3dcompiler_47 dxcompiler dxil icuuc; do test ! -e "$root/bin/$dll.dll"; done
+              test ! -e "$root/bin/vc_redist.x64.exe"
               "$root/bin/ardop-tnc.exe" --help | head -1
               : > package.ini
               "$root/bin/ardop-gui.exe" --audio null --port 8610 --ini package.ini --log package-${{ matrix.name }}.log
@@ -299,6 +301,15 @@ jobs:
               ls "$root/share/ardop-cpp/systemd/ardop-tnc.service" "$root/share/doc"/*/LICENSE.md
               cmp "$root/share/doc"/*/ardop-cpp.cdx.json packages/ardop-cpp-*.tar.gz.cdx.json ;;
           esac
+      # The source a release offers beside its packages: Qt's, and Ubuntu's
+      # for the libraries in the AppImage (the step above unpacked it).
+      - name: Sources of the LGPL libraries
+        if: matrix.name == 'Linux'
+        timeout-minutes: 15
+        run: |
+          image=$(ls packages/ardop-cpp-*.AppImage)
+          qt=$("$QT_ROOT_DIR/bin/qmake" -query QT_VERSION)
+          scripts/ci/release-sources.sh "$RUNNER_TEMP/squashfs-root" "$qt" "${image%-Linux-*}-sources.tar"
       - name: Keep the package
         uses: actions/upload-artifact@v4
         with:

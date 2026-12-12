@@ -82,7 +82,10 @@ the checks.
   checks that the host still gets `DISPLAY 7102.500`.
 
 Put all fifteen files in one folder for
-`scripts/release/draft-release.sh`.
+`scripts/release/draft-release.sh`.  It also needs
+`ardop-cpp-<version>-sources.tar` and its `.sha256`, the source of the LGPL
+libraries, which CI's "GUI Linux" job makes with
+`scripts/ci/release-sources.sh`.
 
 ## Not covered yet
 

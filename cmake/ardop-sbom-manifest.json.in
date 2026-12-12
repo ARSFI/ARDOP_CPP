@@ -29,10 +29,11 @@
       "purl": "pkg:generic/rockliff/reed-solomon@1991"
     },
     {
-      "name": "VB FFT (Murphy McCauley, after Don Cross's fourier.pas)",
-      "version": "2-B",
-      "description": "Radix-2 FFT, ported from ARDOP_Win's FFT.vb into src/core/busy_detector.cpp",
-      "purl": "pkg:generic/mccauley/vb-fft@2-B"
+      "name": "General Purpose FFT Package (Takuya Ooura, fft4g.c)",
+      "version": "2001",
+      "description": "Real FFT, ported from ARDOP_Win's FFTOoura.vb into src/core/fft_ooura.cpp",
+      "licence": "Ooura permission notice (THIRD_PARTY_NOTICES.md)",
+      "purl": "pkg:generic/ooura/fft4g@2001"
     }
   ]
 }
