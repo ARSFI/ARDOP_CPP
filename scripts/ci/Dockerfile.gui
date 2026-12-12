@@ -8,7 +8,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -q \
     && apt-get install -y -q --no-install-recommends \
-        ca-certificates curl git cmake make file binutils gcc-14 g++-14 \
+        ca-certificates curl git cmake make file binutils gcc-14 g++-14 xz-utils \
         python3 python3-venv python3-pip locales \
         libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 \
         libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \

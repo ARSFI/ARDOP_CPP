@@ -10,6 +10,17 @@ the beta is for.
 This is beta software. Watch your transmitter the first few times, and
 keep your usual TNC at hand.
 
+## New in beta 5
+
+No change to frames, timing or modes since beta 4.
+
+- **The busy detector computes its spectrum with a different FFT**, for
+  licensing. It should decide exactly as before. **Please report a channel
+  called busy, or clear, when beta 4 or ARDOP_Win would say otherwise.**
+- **Smaller Windows package:** files the TNC never used are gone.
+- **Licence notices and source code:** the notices are complete, and each
+  release has a `-sources.tar` file with the source of the libraries.
+
 ## New in beta 4
 
 No change to frames, timing or modes since beta 3.

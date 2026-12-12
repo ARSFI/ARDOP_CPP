@@ -11,6 +11,23 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+## 1.0.0-beta.5 (2026-12-12)
+
+No change to frames, timing or modes since beta.4.
+
+### Changed
+
+- The busy detector and the waterfall use Takuya Ooura's FFT (from
+  ARDOP_Win's `FFTOoura.vb`) in place of the routine from `FFT.vb`, which
+  states no licence. Its results are the same to rounding.
+- The Windows package no longer holds Mesa's software OpenGL, the Direct3D
+  and DXC shader compilers, `icuuc.dll` or the Visual C++ redistributable
+  installer, none of which the TNC needs.
+- The Linux AppImage carries the ICU and LGPL-2.1 licence texts, and the
+  notices name the libraries it includes.
+- A release has a `-sources.tar` file: the source of Qt and of the Linux
+  libraries in the AppImage.
+
 ## 1.0.0-beta.4 (2026-12-11)
 
 No change to frames, timing or modes since beta.3.
