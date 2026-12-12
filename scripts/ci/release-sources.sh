@@ -50,7 +50,25 @@ chmod 755 "$work"
 mkdir "$work/ubuntu" "$work/qt"
 $sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
 $sudo apt-get update -q > /dev/null
-(cd "$work/ubuntu" && xargs apt-get source -q --download-only <<< "$packages")
+# apt keeps only each package's newest versions; a version the build machine
+# has that it has dropped comes from Launchpad, which keeps every one, each
+# file checked against the SHA-256 in the package's .dsc.
+launchpad() {  # launchpad <source package> <version>
+    local name=$1 version=$2 base dsc sum size file
+    base=https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/$name/$version
+    dsc=${name}_${version#*:}.dsc  # file names leave out the epoch
+    curl -fsSL --retry 3 -o "$dsc" "$base/$dsc" || fail "no source for $name $version"
+    while read -r sum size file; do
+        curl -fsSL --retry 3 -o "$file" "$base/$file"
+        echo "$sum  $file" | sha256sum -c --quiet - || fail "$file does not match $dsc"
+    done < <(tr -d '\r' < "$dsc" | awk '/^Checksums-Sha256:/ { f = 1; next } /^[^ ]/ { f = 0 } f && NF == 3')
+}
+cd "$work/ubuntu"
+for package in $packages; do
+    apt-get source -q --download-only "$package" > /dev/null 2>&1 ||
+        launchpad "${package%%=*}" "${package#*=}"
+done
+cd "$work"
 for url in "${qt_urls[@]}"; do
     curl -fsSL --retry 3 -o "$work/qt/$(basename "$url")" "$url"
     tar -tJf "$work/qt/$(basename "$url")" > /dev/null
