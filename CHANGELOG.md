@@ -11,6 +11,10 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+## 1.0.0-beta.6 (2026-12-13)
+
+No change to frames, timing or modes since beta.4.
+
 ### Changed
 
 - The licence is now the PolyForm Noncommercial License 1.0.0, with an added

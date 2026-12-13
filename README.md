@@ -15,8 +15,8 @@ winlink.org.
   ARDOP_Win 1.0.2.9: the betas are 1.0.0-beta.1, beta.2, ..., then 1.0.0
   and 1.0.x fixes. 2.0.0 is kept for **ARDOP 2**, once Phil's new work is
   in. The TNC says which it is in the About box, its log, and the host's
-  `VERSION` reply (`ARDOP_CPP_1.0.0-BETA.5`); release and beta tags are
-  `v<version>` (`v1.0.0-beta.5`). [CHANGELOG.md](CHANGELOG.md) lists what
+  `VERSION` reply (`ARDOP_CPP_1.0.0-BETA.6`); release and beta tags are
+  `v<version>` (`v1.0.0-beta.6`). [CHANGELOG.md](CHANGELOG.md) lists what
   each one changed.
 - **Status:** milestones M0 to M3 are done: the modem and protocol
   reproduce ARDOP_Win 1.0.2.9 frame for frame (`tests/vectors` holds
@@ -93,7 +93,7 @@ build the first four as artifacts:
 
 | Platform | Package | Contents |
 |---|---|---|
-| macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.5-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
+| macOS | `ardop-cpp-<version>-macOS-universal.dmg` (e.g. `ardop-cpp-1.0.0-beta.6-macOS-universal.dmg`) | `ARDOP TNC.app` (Qt frameworks inside, by `macdeployqt`), `bin/ardop-tnc`, notices |
 | Windows | `ardop-cpp-<version>-Windows-x64.zip` | `bin/ardop-gui.exe` and `bin/ardop-tnc.exe` with the Qt (`windeployqt`) and MSVC runtime DLLs beside them; `bin/ARDOP_Win.exe` and `bin/use-ardop-cpp.ps1`, to run ardop-cpp in place of ARDOP_Win in Winlink Express ([docs/INTEROP.md](docs/INTEROP.md)); notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.tar.gz` | `bin/ardop-tnc`, a systemd user unit (`share/ardop-cpp/systemd`), notices |
 | Linux | `ardop-cpp-<version>-Linux-x86_64.AppImage` | `ardop-gui` with its Qt libraries and the X11 (xcb) platform plugin, by Qt's own deployment and `linuxdeploy` (`scripts/packaging/make-appimage.sh`, not CPack); runs on Wayland desktops through XWayland; notices |
@@ -105,7 +105,7 @@ cmake --build build/package
 cpack --config build/package/CPackConfig.cmake -B build/package/packages
 ```
 
-A build of a release or beta tag (`v1.0.0-beta.5`) must match the version
+A build of a release or beta tag (`v1.0.0-beta.6`) must match the version
 in CMakeLists.txt, `project(VERSION)` plus `ARDOP_VERSION_PRERELEASE`
 (configure stops otherwise); other builds are named
 `<version>-<git describe>`. Each package has a `.sha256` beside it, and a
