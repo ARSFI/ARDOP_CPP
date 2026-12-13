@@ -10,6 +10,14 @@ the beta is for.
 This is beta software. Watch your transmitter the first few times, and
 keep your usual TNC at hand.
 
+## New in beta 6
+
+No change to frames, timing or modes since beta 4.
+
+- **New licence:** PolyForm Noncommercial 1.0.0, free for noncommercial use,
+  including amateur radio, in place of MIT. `LICENSE.md` and
+  `LICENSE-EXCEPTION.md` are in every package.
+
 ## New in beta 5
 
 No change to frames, timing or modes since beta 4.
