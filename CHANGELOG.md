@@ -11,6 +11,12 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+### Changed
+
+- The licence is now the PolyForm Noncommercial License 1.0.0, with an added
+  permission for LGPL libraries (`LICENSE-EXCEPTION.md`), in place of MIT.
+  Versions published earlier under MIT remain available under it.
+
 ## 1.0.0-beta.5 (2026-12-12)
 
 No change to frames, timing or modes since beta.4.

@@ -51,7 +51,7 @@ set_target_properties(ardop-gui PROPERTIES
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_INFO_STRING "ARDOP TNC ${ARDOP_PACKAGE_VERSION} (${ARDOP_PROTOCOL})"
-    MACOSX_BUNDLE_COPYRIGHT "Copyright 2014-2026 ARSFI and the ARDOP contributors. MIT licence."
+    MACOSX_BUNDLE_COPYRIGHT "Copyright 2014-2026 ARSFI and the ARDOP contributors. PolyForm Noncommercial 1.0.0."
     WIN32_EXECUTABLE TRUE)
 if(UNIX AND NOT APPLE)
     # The AppImage (scripts/packaging/make-appimage.sh) keeps Qt in usr/lib.

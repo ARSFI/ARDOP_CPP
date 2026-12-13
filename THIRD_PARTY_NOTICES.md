@@ -1,6 +1,7 @@
 # Third-party notices
 
-The ARDOP code in this repository is under the MIT licence (`LICENSE.md`).
+The ARDOP code in this repository is under the PolyForm Noncommercial License
+1.0.0 (`LICENSE.md`), with the additional permission in `LICENSE-EXCEPTION.md`.
 That licence covers the code written by its copyright holders, not the
 third-party components below, which keep their own licences.
 
@@ -10,7 +11,7 @@ the GUI app.
 
 | Component | Used by | Licence | Status |
 |---|---|---|---|
-| ARDOP / ARDOP_Win protocol and algorithms | everything | MIT (this repository); Copyright 2014-2026 ARSFI and the ARDOP contributors, including Rick Muething, KN6KB | Ported from ARSFI/ARDOP `bc11cb3` |
+| ARDOP / ARDOP_Win protocol and algorithms | everything | PolyForm Noncommercial 1.0.0 (this repository); Copyright 2014-2026 ARSFI and the ARDOP contributors, including Rick Muething, KN6KB | Ported from ARSFI/ARDOP `bc11cb3` |
 | Reed-Solomon coder (Simon Rockliff, 1989/1991) | core (`src/core/reed_solomon.cpp`) | Rockliff permission notice (below) | In use |
 | Real FFT (Takuya Ooura, General Purpose FFT Package `fft4g.c`, 1996-2001; ported to VB.NET in ARDOP_Win's `FFTOoura.vb`) | core (`src/core/fft_ooura.cpp`: the busy detector, the waterfall) | Ooura's notice (below) | In use |
 | miniaudio 0.11.26 (David Reid) | audio | Public domain (Unlicense) or MIT-0, at our choice: MIT-0 | In use (`cmake/ArdopMiniaudio.cmake`, pinned by SHA-256) |
@@ -62,7 +63,7 @@ package.
   of the same release, and at
   <https://download.qt.io/official_releases/qt/> and
   <https://code.qt.io/>.
-- The ARDOP code itself is under the MIT licence (`LICENSE.md`); the
+- The ARDOP code itself is under `LICENSE.md` and `LICENSE-EXCEPTION.md`; the
   LGPL applies to Qt only.
 - The third-party components inside the Qt libraries and plugins
   (FreeType, HarfBuzz, libpng, PCRE2, zlib and others, each under its own

@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("  CycloneDX 1.6", bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6")
     app = bom["metadata"]["component"]
     check("  the application is ardop-cpp 1.0.0-beta.1, MIT",
-          (app["name"], app["version"], app["licenses"]) == ("ardop-cpp", "1.0.0-beta.1", [{"license": {"id": "MIT"}}]))
+          (app["name"], app["version"], app["licenses"]) == ("ardop-cpp", "1.0.0-beta.1", [{"license": {"id": "PolyForm-Noncommercial-1.0.0"}}]))
     check("  descended from ARDOP_Win 1.0.2.9 at bc11cb3",
           app["pedigree"]["ancestors"][0]["purl"] == "pkg:github/ARSFI/ARDOP@bc11cb3")
     check("  the time is the manifest's", bom["metadata"]["timestamp"] == "2025-12-08T12:00:00Z")

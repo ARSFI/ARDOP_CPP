@@ -169,6 +169,12 @@ with `xcrun notarytool store-credentials "<profile>" --team-id 646DQ8SSBX`.
 
 ## Licence
 
-MIT ([LICENSE.md](LICENSE.md)). Third-party code and libraries keep their own
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for noncommercial use, including amateur radio. Commercial use needs
+ARSFI's permission.
+[LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) adds the permission the LGPL
+requires for Qt and other LGPL libraries. Versions published earlier under the
+MIT licence remain available under it.
+
+Third-party code and libraries keep their own
 licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The GUI uses Qt
 under the LGPLv3.

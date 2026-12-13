@@ -1,6 +1,6 @@
 # Fails if a directory holds any Qt module that open-source Qt offers only
 # under the GPL.  ardop-gui uses Qt under the LGPLv3, which
-# leaves the port's own licence (MIT) alone; a GPL-only module would not.
+# leaves the port's own licence alone; a GPL-only module would not.
 #
 # Run at install time on the deployed package (apps/ardop-gui), so it sees
 # what macdeployqt/windeployqt actually copied, plugins included, and by
