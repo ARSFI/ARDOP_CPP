@@ -186,6 +186,9 @@ jobs:
       - name: Package
         run: |
           cpack --config build/${{ matrix.preset }}/CPackConfig.cmake -C Release -B packages
+          # CPack on Windows writes the .sha256 with CRLF, which sha256sum -c
+          # and shasum -c elsewhere read as part of the file name.
+          for f in packages/*.sha256; do tr -d '\r' < "$f" > "$f.lf" && mv "$f.lf" "$f"; done
           ls -l packages
       # Linux: the GUI as an AppImage (scripts/packaging/make-appimage.sh),
       # with linuxdeploy pinned by SHA-256, started on a virtual X display

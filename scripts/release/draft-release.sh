@@ -11,7 +11,9 @@
 # It checks that the folder holds the three platforms' packages and the
 # Linux AppImage for the tag's version (cmake/ArdopPackaging.cmake and
 # scripts/packaging/make-appimage.sh name them), each with its .sha256
-# and matching it, and its SBOM (.cdx.json: cmake/ArdopSbom.cmake, and
+# and matching it (a CR is ignored, and the .sha256 uploaded ends its
+# line with LF alone, so sha256sum -c and shasum -a 256 -c read it), and
+# its SBOM (.cdx.json: cmake/ArdopSbom.cmake, and
 # make-appimage.sh for the AppImage).  The headless package for 64-bit Arm
 # Linux (Linux-aarch64.tar.gz) is checked and uploaded the same way when it
 # is in the folder: CI does not build it, a release made by hand does
@@ -33,6 +35,9 @@ dir=$2
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
     fail "$tag is not a release or beta tag (v1.0.0, v1.0.0-beta.1)" 2
 version=${tag#v}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 prerelease=
 [[ $version == *-* ]] && prerelease=--prerelease
 
@@ -41,7 +46,12 @@ sha256() {
 }
 
 # The packages, and for each its .sha256 ("<hash>  <file name>", as CPack
-# writes it; a CR is ignored).
+# writes it; a CR is ignored).  CPack on Windows writes it with CRLF, so
+# what is uploaded is a copy written here with LF.
+sum_file() {  # sum_file <file name> <hash>: the .sha256 to upload
+    printf '%s  %s\n' "$2" "$1" > "$work/$1.sha256"
+    echo "$work/$1.sha256"
+}
 platforms="macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz Linux-x86_64.AppImage"
 optional="Linux-aarch64.tar.gz"
 files=()
@@ -54,7 +64,7 @@ sources=ardop-cpp-$version-sources.tar
 read -r expected named < <(tr -d '\r' < "$dir/$sources.sha256") || true
 [[ ${named:-} == "$sources" ]] || fail "$sources.sha256 names ${named:-nothing}, not $sources"
 [[ $(sha256 "$dir/$sources") == "${expected:-}" ]] || fail "$sources does not match $sources.sha256"
-files+=("$dir/$sources" "$dir/$sources.sha256")
+files+=("$dir/$sources" "$(sum_file "$sources" "$expected")")
 rows+="| \`$sources\` | \`$expected\` |"$'\n'
 
 for platform in $platforms $optional; do
@@ -66,7 +76,7 @@ for platform in $platforms $optional; do
     [[ ${named:-} == "$package" ]] || fail "$package.sha256 names ${named:-nothing}, not $package"
     [[ $(sha256 "$dir/$package") == "${expected:-}" ]] || fail "$package does not match $package.sha256"
     [[ -f $dir/$package.cdx.json ]] || fail "$dir/$package.cdx.json (the SBOM) is missing"
-    files+=("$dir/$package" "$dir/$package.sha256" "$dir/$package.cdx.json")
+    files+=("$dir/$package" "$(sum_file "$package" "$expected")" "$dir/$package.cdx.json")
     rows+="| \`$package\` | \`$expected\` |"$'\n'
 done
 
@@ -79,8 +89,7 @@ if command -v xcrun > /dev/null &&
     dmg_notarized=1
 fi
 
-notes=$(mktemp)
-trap 'rm -f "$notes"' EXIT
+notes=$work/notes.md
 {
     if [[ $version == 1.* ]]; then
         echo "ARDOP_CPP $version: ARDOP 1, parity with ARDOP_Win 1.0.2.9."
