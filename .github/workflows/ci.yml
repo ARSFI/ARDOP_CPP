@@ -1,10 +1,33 @@
 name: CI
 
 on:
+  # Documentation-only changes skip CI: Markdown and docs/, except the
+  # files the packages ship (cmake/ArdopPackaging.cmake).  Tag pushes always
+  # run (GitHub does not apply path filters to tags).
   push:
     branches: [main]
     tags: ['v*']  # releases and betas: the release job below
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - 'README.md'
+      - 'LICENSE.md'
+      - 'LICENSE-EXCEPTION.md'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'docs/BETA.md'
+      - 'docs/licenses/**'
   pull_request:
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - 'README.md'
+      - 'LICENSE.md'
+      - 'LICENSE-EXCEPTION.md'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'docs/BETA.md'
+      - 'docs/licenses/**'
 
 permissions:
   contents: read
