@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -124,4 +125,37 @@ TEST_CASE("CorrectRawDataWithRS edge cases") {
     REQUIRE(r.has_value());
     CHECK_FALSE(r->ok);
     CHECK(r->data == std::vector<std::uint8_t>(block.begin() + 1, block.begin() + 17));
+}
+
+// Issue 34 (the nightly fuzz runs of 2026-12-13 and 2026-12-14): blocks whose
+// CRC checks as received with a count byte past the block.  ARDOP 1's CRC is
+// weak enough that a fuzzer finds them in minutes.  Upstream's Array.Copy
+// throws; here the block has no answer without the guard, and fails with it.
+TEST_CASE("CorrectRawDataWithRS: a CRC match with a count past the block (issue 34)") {
+    struct Case {
+        std::uint8_t frameType;
+        const char* blockHex;  // the start of the block; the rest is zeros
+    };
+    const Case cases[] = {
+        {0x50, "50afaf"},
+        {0x70, "b15252525252525252525252525252525252520000016a525252520000000000000000"},
+    };
+    for (const auto& c : cases) {
+        CAPTURE(int{c.frameType});
+        const auto info = frameParameters(c.frameType);
+        REQUIRE(info.has_value());
+        REQUIRE(info->dataLength == 64);
+        REQUIRE(info->rsLength == 32);
+        std::vector<std::uint8_t> raw(static_cast<std::size_t>(info->dataLength + 3 + info->rsLength), 0);
+        const auto start = fromHex(c.blockHex);
+        std::copy(start.begin(), start.end(), raw.begin());
+        REQUIRE(raw[0] > info->dataLength + 2);
+
+        CHECK_FALSE(correctRawDataWithRs(raw, info->dataLength, info->rsLength, c.frameType).has_value());
+
+        const auto guard = correctRawDataWithRs(raw, info->dataLength, info->rsLength, c.frameType, true);
+        REQUIRE(guard.has_value());
+        CHECK_FALSE(guard->ok);
+        CHECK(guard->data == std::vector<std::uint8_t>(raw.begin() + 1, raw.begin() + 1 + info->dataLength));
+    }
 }
