@@ -17,6 +17,7 @@ view=
 [[ ${1:-} == release && ${2:-} == view ]] && view=1
 while [[ $# -gt 0 ]]; do
     if [[ $1 == --notes-file ]]; then cp "$2" "$FAKE_GH_LOG.notes"; fi
+    if [[ $1 == *.sha256 ]]; then mkdir -p "$FAKE_GH_LOG.sums" && cp "$1" "$FAKE_GH_LOG.sums/"; fi
     shift
 done
 if [[ -n $view ]]; then
@@ -52,7 +53,7 @@ sha256() {
 
 # packages <version>: a fresh folder of the four packages, their sums and SBOMs.
 packages() {
-    rm -rf "$work/dist" "$FAKE_GH_LOG" "$FAKE_GH_LOG.notes"
+    rm -rf "$work/dist" "$FAKE_GH_LOG" "$FAKE_GH_LOG.notes" "$FAKE_GH_LOG.sums"
     mkdir -p "$work/dist"
     local p
     for p in macOS-universal.dmg Windows-x64.zip Linux-x86_64.tar.gz Linux-x86_64.AppImage; do
@@ -189,6 +190,10 @@ printf '%s  ardop-cpp-1.0.0-beta.1-Windows-x64.zip\r\n' \
     "$(sha256 "$work/dist/ardop-cpp-1.0.0-beta.1-Windows-x64.zip")" > "$work/dist/ardop-cpp-1.0.0-beta.1-Windows-x64.zip.sha256"
 FAKE_GH_VIEW=none run v1.0.0-beta.1
 check "a .sha256 with a CRLF line end is read" test "$status" -eq 0
+uploaded="$FAKE_GH_LOG.sums/ardop-cpp-1.0.0-beta.1-Windows-x64.zip.sha256"
+check "  and uploaded with LF alone" test "$(tr -dc '\r' < "$uploaded" | wc -c | tr -d ' ')" -eq 0
+check "  which sha256sum -c reads" bash -c 'cd "$1" && cp "$2" . && if command -v sha256sum > /dev/null; then sha256sum -c "$3"; else shasum -a 256 -c "$3"; fi' _ \
+    "$FAKE_GH_LOG.sums" "$work/dist/ardop-cpp-1.0.0-beta.1-Windows-x64.zip" ardop-cpp-1.0.0-beta.1-Windows-x64.zip.sha256
 
 packages 1.0.0-beta.1
 cp "$work/dist/ardop-cpp-1.0.0-beta.1-Linux-x86_64.tar.gz.sha256" "$work/dist/ardop-cpp-1.0.0-beta.1-Windows-x64.zip.sha256"

@@ -11,6 +11,11 @@ Add an entry here in the pull request that makes the change, under
 
 ## Unreleased
 
+### Fixed
+
+- The Windows package's `.sha256` ends its line with LF, not CRLF, so
+  `shasum -a 256 -c` and `sha256sum -c` on macOS and Linux can read it.
+
 ## 1.0.0-beta.6 (2026-12-13)
 
 No change to frames, timing or modes since beta.4.

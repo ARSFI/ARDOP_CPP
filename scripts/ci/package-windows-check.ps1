@@ -43,7 +43,12 @@ Check 'Qt notices generated, not the stand-in' (-not (Select-String -Path $notic
 $env:Path = $cleanPath
 $zip = Get-Item "$Logs\packages\ardop-cpp-*-Windows-x64.zip"
 "   $($zip.Name)"
-$expected = ((Get-Content "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
+# CPack writes the .sha256 in text mode, so with CRLF here; sha256sum -c
+# and shasum -c on Linux and macOS read the CR as part of the file name.
+$sumFile = "$($zip.FullName).sha256"
+$sum = (Get-Content $sumFile -Raw).Trim()
+[IO.File]::WriteAllText($sumFile, "$sum`n")
+$expected = ($sum -split '\s+')[0]
 Check 'the ZIP matches its .sha256' ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -eq $expected)
 Expand-Archive $zip -DestinationPath "$Logs\unpacked"
 $top = (Get-ChildItem "$Logs\unpacked" -Directory)[0].FullName
